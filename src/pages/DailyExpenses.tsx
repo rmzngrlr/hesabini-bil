@@ -2019,6 +2019,24 @@ export default function DailyExpenses() {
       {activeSubTab === 'NORMAL' && (
       <Card id="edit-form-card" pinOnFocus title={editingId ? "Kayıt Düzenle" : "Yeni İşlem Ekle"} collapsible={!editingId} open={addFormOpen} onToggleOpen={toggleAddForm}>
           <form onSubmit={handleSubmit} className="space-y-3 mt-2">
+            {/* Standart sıra: Tür (Gelir/Gider) en üstte -> Tarih -> Tutar -> Açıklama -> Varlık. */}
+            <div className="flex gap-2">
+                <button
+                type="button"
+                onClick={() => setTransactionType('INCOME')}
+                className={`flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border transition-colors ${transactionType === 'INCOME' ? 'bg-green-500/10 border-green-500 text-green-500' : 'bg-secondary border-transparent text-muted-foreground'}`}
+                >
+                Gelir (+)
+                </button>
+                <button
+                type="button"
+                onClick={() => setTransactionType('EXPENSE')}
+                className={`flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border transition-colors ${transactionType === 'EXPENSE' ? 'bg-red-500/10 border-red-500 text-red-500' : 'bg-secondary border-transparent text-muted-foreground'}`}
+                >
+                Gider (-)
+                </button>
+            </div>
+
           <div className="space-y-3">
               <div className="space-y-1">
               <label className="text-xs text-muted-foreground">Tarih</label>
@@ -2053,23 +2071,6 @@ export default function DailyExpenses() {
                 onChange={setDescription}
                 className="w-full h-11 px-3 rounded-xl bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               />
-            </div>
-
-            <div className="flex gap-2 pt-1">
-                <button
-                type="button"
-                onClick={() => setTransactionType('INCOME')}
-                className={`flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border transition-colors ${transactionType === 'INCOME' ? 'bg-green-500/10 border-green-500 text-green-500' : 'bg-secondary border-transparent text-muted-foreground'}`}
-                >
-                Gelir (+)
-                </button>
-                <button
-                type="button"
-                onClick={() => setTransactionType('EXPENSE')}
-                className={`flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border transition-colors ${transactionType === 'EXPENSE' ? 'bg-red-500/10 border-red-500 text-red-500' : 'bg-secondary border-transparent text-muted-foreground'}`}
-                >
-                Gider (-)
-                </button>
             </div>
 
           <div className="space-y-1">

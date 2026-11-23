@@ -3,7 +3,7 @@ import { useBudget, generateId, resolveCardId, cardCutoffOf } from '../context/B
 import { Card } from '../components/ui/Card';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus, Trash2, CalendarClock, CreditCard, Pencil, X, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check } from 'lucide-react';
+import { Trash2, CalendarClock, CreditCard, Pencil, X, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check } from 'lucide-react';
 import { cn, scrollToElement, scrollToSearchKey, getTodayStr, isDebtPending, statementMonth, ayinGunu, ccSettleDate } from '../lib/utils';
 import { searchKeyFor } from '../lib/search';
 import { SearchTrigger } from '../components/SearchTrigger';
@@ -490,12 +490,14 @@ export default function Debt() {
 
       <div id="edit-form-card"><Card pinOnFocus title={editingId ? "İşlemi Düzenle" : "İşlem Ekle"} collapsible={!editingId} open={addFormOpen} onToggleOpen={toggleAddForm}>
         <form onSubmit={handleSubmit} className="space-y-3 mt-2">
+          {/* Standart sıra (İşlemler ile aynı): Tür -> Tarih -> Tutar -> Açıklama -> butonlar.
+              Stil de İşlemler ile aynı: h-11 · rounded-xl, aynı buton görünümü. */}
           <div className="flex gap-2">
              <button
                type="button"
                onClick={() => { setTransactionType('SPEND'); setIsInstallment(false); }}
                className={cn(
-                 "flex-1 py-2 text-sm font-medium rounded-lg transition-colors border",
+                 "flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border transition-colors",
                  transactionType === 'SPEND' ? "bg-red-500/10 border-red-500 text-red-500" : "bg-secondary border-transparent text-muted-foreground"
                )}
              >
@@ -505,7 +507,7 @@ export default function Debt() {
                type="button"
                onClick={() => { setTransactionType('PAY'); setIsInstallment(false); }}
                className={cn(
-                 "flex-1 py-2 text-sm font-medium rounded-lg transition-colors border",
+                 "flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border transition-colors",
                  transactionType === 'PAY' ? "bg-green-500/10 border-green-500 text-green-500" : "bg-secondary border-transparent text-muted-foreground"
                )}
              >
@@ -513,25 +515,14 @@ export default function Debt() {
              </button>
           </div>
 
-          <div className="space-y-1">
-             <label className="text-xs text-muted-foreground">Açıklama</label>
-             <SuggestInput
-               suggestions={uniqueDescriptions}
-               placeholder="Harcama/Ödeme"
-               value={description}
-               onChange={setDescription}
-               className="w-full px-3 py-2 rounded-lg bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-             />
-          </div>
-
-          {/* Tarih kendi satirinda (Tutar bir alt satira iner). */}
+          {/* Tarih kendi satirinda. */}
           <div className="space-y-1">
              <label className="text-xs text-muted-foreground">Tarih</label>
              <input
                type="date"
                value={date}
                onChange={(e) => setDate(e.target.value)}
-               className="w-full px-3 py-2 rounded-lg bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+               className="w-full h-11 px-3 rounded-xl bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
              />
           </div>
 
@@ -544,7 +535,7 @@ export default function Debt() {
                  placeholder="0.00"
                  value={amount}
                  onChange={(e) => setAmount(e.target.value)}
-                 className="w-full px-3 py-2 rounded-lg bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                 className="w-full h-11 px-3 rounded-xl bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                />
              </div>
 
@@ -557,20 +548,32 @@ export default function Debt() {
                    max="24"
                    value={installmentCount}
                    onChange={(e) => setInstallmentCount(e.target.value)}
-                   className="w-full px-3 py-2 rounded-lg bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                   className="w-full h-11 px-3 rounded-xl bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                  />
                </div>
              )}
           </div>
 
-          <div className="flex items-center gap-2 pt-1">
+          {/* Açıklama (öneri kutusu) — İşlemler ile aynı sırada en altta. */}
+          <div className="space-y-1">
+             <label className="text-xs text-muted-foreground">Açıklama</label>
+             <SuggestInput
+               suggestions={uniqueDescriptions}
+               placeholder="Harcama/Ödeme"
+               value={description}
+               onChange={setDescription}
+               className="w-full h-11 px-3 rounded-xl bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+             />
+          </div>
+
+          <div className="flex items-center gap-2 mt-2">
              {transactionType === 'SPEND' && !editingId && (
                <button
                  type="button"
                  onClick={() => setIsInstallment(!isInstallment)}
                  disabled={viewDate < getLocalMonth()}
                  className={cn(
-                   "flex-1 flex items-center justify-center gap-2 py-2 rounded-lg border transition-colors text-sm",
+                   "flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border transition-colors",
                    isInstallment ? "bg-primary/10 border-primary text-primary" : "bg-secondary border-transparent text-muted-foreground",
                    viewDate < getLocalMonth() && "opacity-50 cursor-not-allowed"
                  )}
@@ -584,7 +587,7 @@ export default function Debt() {
                <button
                  type="button"
                  onClick={cancelEdit}
-                 className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-secondary text-foreground font-medium hover:bg-secondary/80 transition-colors"
+                 className="flex-1 h-11 bg-secondary text-foreground font-medium rounded-xl hover:bg-secondary/80 transition-colors flex items-center justify-center gap-2"
                >
                  <X size={20} /> İptal
                </button>
@@ -592,9 +595,8 @@ export default function Debt() {
 
              <button
                type="submit"
-               className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+               className="flex-[2] h-11 bg-primary text-primary-foreground font-medium rounded-xl hover:bg-primary/90 transition-colors"
              >
-               {editingId ? <Pencil size={20} /> : <Plus size={20} />}
                {editingId ? 'Güncelle' : 'Ekle'}
              </button>
           </div>
