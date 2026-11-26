@@ -135,24 +135,8 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, [pin, pinSet, pinLen, lockPin]);
 
-  // Masaustu: fiziksel klavye ile PIN gir (rakam tuslari + Backspace).
-  useEffect(() => {
-    if (unlocked || !lockActive || !pinSet) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (verifying) return;
-      if (/^[0-9]$/.test(e.key)) {
-        e.preventDefault();
-        setError(null);
-        setPin(prev => (prev.length >= pinLen ? prev : prev + e.key));
-      } else if (e.key === 'Backspace') {
-        e.preventDefault();
-        setError(null);
-        setPin(prev => prev.slice(0, -1));
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [unlocked, lockActive, pinSet, verifying, pinLen]);
+  // (Masaüstünde PIN artık odaklı bir input ile klavyeden girilir; aşağıdaki render'a bakın.
+  //  Mobilde dokunmatik tuş takımı kullanılır. Eski global keydown dinleyicisi kaldırıldı.)
 
   const pressDigit = (d: string) => {
     if (verifying) return;
@@ -210,47 +194,67 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
 
       {pinSet && pinLen > 0 && (
         <div className="flex flex-col items-center gap-5 w-full max-w-[260px]">
-          <div className="flex items-center gap-3 h-4">
-            {Array.from({ length: pinLen }).map((_, i) => (
-              <span
-                key={i}
-                className={`w-3.5 h-3.5 rounded-full border-2 transition-colors ${
-                  i < pin.length ? 'bg-primary border-primary' : 'border-muted-foreground/40'
-                }`}
-              />
-            ))}
-          </div>
-          <div className="grid grid-cols-3 gap-3 w-full">
-            {digitKeys.map(k => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => pressDigit(k)}
-                disabled={verifying}
-                className="aspect-square rounded-full bg-secondary text-foreground text-xl font-semibold hover:bg-secondary/70 active:scale-95 transition disabled:opacity-50"
-              >
-                {k}
-              </button>
-            ))}
-            <span />
-            <button
-              type="button"
-              onClick={() => pressDigit('0')}
+          {isMobile ? (
+            // Mobil: PIN noktaları + dokunmatik sayı tuş takımı (parmakla girilir).
+            <>
+              <div className="flex items-center gap-3 h-4">
+                {Array.from({ length: pinLen }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`w-3.5 h-3.5 rounded-full border-2 transition-colors ${
+                      i < pin.length ? 'bg-primary border-primary' : 'border-muted-foreground/40'
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-3 w-full">
+                {digitKeys.map(k => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => pressDigit(k)}
+                    disabled={verifying}
+                    className="aspect-square rounded-full bg-secondary text-foreground text-xl font-semibold hover:bg-secondary/70 active:scale-95 transition disabled:opacity-50"
+                  >
+                    {k}
+                  </button>
+                ))}
+                <span />
+                <button
+                  type="button"
+                  onClick={() => pressDigit('0')}
+                  disabled={verifying}
+                  className="aspect-square rounded-full bg-secondary text-foreground text-xl font-semibold hover:bg-secondary/70 active:scale-95 transition disabled:opacity-50"
+                >
+                  0
+                </button>
+                <button
+                  type="button"
+                  onClick={pressBack}
+                  disabled={verifying}
+                  aria-label="Sil"
+                  className="aspect-square rounded-full flex items-center justify-center text-muted-foreground hover:bg-secondary/70 active:scale-95 transition disabled:opacity-50"
+                >
+                  <Delete size={22} />
+                </button>
+              </div>
+            </>
+          ) : (
+            // Masaüstü: dokunmatik tuş takımı mantıksız -> klavyeyle yazılan PIN alanı.
+            // PIN uzunluğu dolunca yukarıdaki efekt otomatik doğrular (Enter gerekmez).
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus={!showForgot}
+              value={pin}
               disabled={verifying}
-              className="aspect-square rounded-full bg-secondary text-foreground text-xl font-semibold hover:bg-secondary/70 active:scale-95 transition disabled:opacity-50"
-            >
-              0
-            </button>
-            <button
-              type="button"
-              onClick={pressBack}
-              disabled={verifying}
-              aria-label="Sil"
-              className="aspect-square rounded-full flex items-center justify-center text-muted-foreground hover:bg-secondary/70 active:scale-95 transition disabled:opacity-50"
-            >
-              <Delete size={22} />
-            </button>
-          </div>
+              onChange={(e) => { setError(null); setPin(e.target.value.replace(/\D/g, '').slice(0, pinLen)); }}
+              placeholder="PIN'inizi yazın"
+              aria-label="PIN"
+              className="w-full px-4 py-3 rounded-xl bg-secondary text-foreground text-center text-xl outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-60"
+            />
+          )}
         </div>
       )}
 
