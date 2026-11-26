@@ -156,6 +156,16 @@
     min-height: var(--app-vh, 100dvh);
   }
 
+  /* Gizlilik örtüsü (PrivacyScreen): varsayilan gizli. Uygulama arka plana/odak disina
+     cikinca <html>'e 'privacy-cover' sinifi eklenir (JS, senkron) ve ortu gorunur olur ->
+     Son Uygulamalar / Alt+Tab onizlemesinde finansal icerik yerine logo+guvence gorunur. */
+  .privacy-screen { display: none; }
+  html.privacy-cover .privacy-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   /* PROJE GENELI: hicbir sayi alaninda artirma/azaltma oklari gosterilmez;
      tutarlar elle yazilir. Alanlar sayisal kalir, yani mobilde sayi klavyesi
      acilmaya devam eder. Global kural oldugu icin sonradan eklenen

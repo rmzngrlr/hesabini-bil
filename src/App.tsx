@@ -14,6 +14,7 @@ import { SearchProvider } from './context/SearchContext';
 import { PrivacyProvider } from './context/PrivacyContext';
 import { DeviceLockGate } from './components/DeviceLockGate';
 import { PWAUpdatePrompt } from './components/PWAUpdatePrompt';
+import { PrivacyScreen } from './components/PrivacyScreen';
 import { PushSync } from './components/PushSync';
 import { DeepLinkBootstrap } from './components/DeepLinkBootstrap';
 import { useViewportHeightVar } from './hooks/useViewportHeightVar';
@@ -90,6 +91,9 @@ function App() {
         <AppRoutes />
       </AuthProvider>
       <PWAUpdatePrompt />
+      {/* Gizlilik örtüsü: her yerin (giriş/kilit/uygulama) üstünde; arka plana/odak dışına
+          çıkınca Son Uygulamalar / Alt+Tab önizlemesinde içeriği gizler. */}
+      <PrivacyScreen />
     </BrowserRouter>
   );
 }
