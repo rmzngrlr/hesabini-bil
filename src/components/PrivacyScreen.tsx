@@ -15,7 +15,10 @@ import { useEffect } from 'react';
 export function PrivacyScreen() {
   useEffect(() => {
     const root = document.documentElement;
-    const cover = () => root.classList.add('privacy-cover');
+    // Açılış "beliriş" düzeltmesi: uygulama daha yeni yüklenirken olan geçici hidden/blur/pagehide
+    // olayları örtüyü çok kısa gösteriyordu. 'armed' ile ilk ~600ms HİÇ örtme; sonra normal çalış.
+    let armed = false;
+    const cover = () => { if (armed) root.classList.add('privacy-cover'); };
     const reveal = () => root.classList.remove('privacy-cover');
     const onVisibility = () => { if (document.hidden) cover(); else reveal(); };
 
@@ -25,9 +28,12 @@ export function PrivacyScreen() {
     window.addEventListener('pagehide', cover);
     window.addEventListener('pageshow', reveal);
     document.addEventListener('visibilitychange', onVisibility);
-    onVisibility(); // ilk durum (arka planda açıldıysa örtülü başla)
+
+    reveal(); // başlangıçta kesinlikle örtü yok
+    const armTimer = window.setTimeout(() => { armed = true; }, 600);
 
     return () => {
+      clearTimeout(armTimer);
       window.removeEventListener('blur', cover);
       window.removeEventListener('focus', reveal);
       window.removeEventListener('pagehide', cover);
@@ -40,12 +46,12 @@ export function PrivacyScreen() {
   // Her zaman DOM'da; görünürlüğü index.css'teki 'html.privacy-cover .privacy-screen' kuralı yönetir.
   return (
     <div className="privacy-screen fixed inset-0 z-[99999] bg-background text-foreground p-6" aria-hidden="true">
-      <div className="flex flex-col items-center gap-4 text-center">
-        <div className="p-4 bg-primary rounded-2xl shrink-0">
-          <span className="text-primary-foreground w-14 h-14 flex items-center justify-center text-5xl font-bold leading-none">₺</span>
+      <div className="flex flex-col items-center gap-6 text-center px-4">
+        <div className="p-6 bg-primary rounded-3xl shrink-0">
+          <span className="text-primary-foreground w-24 h-24 flex items-center justify-center text-8xl font-bold leading-none">₺</span>
         </div>
-        <div className="text-2xl font-bold tracking-tight text-foreground">Hesabını Bil!</div>
-        <div className="text-sm text-muted-foreground">Finansal Verileriniz Güvende!</div>
+        <div className="text-4xl font-bold tracking-tight text-foreground">Hesabını Bil!</div>
+        <div className="text-2xl text-muted-foreground">Finansal Verileriniz Güvende!</div>
       </div>
     </div>
   );
