@@ -5,6 +5,10 @@ import { useEffect } from 'react';
  * Uygulamalar / Uygulama Değiştirici, masaüstünde Alt+Tab · Mission Control önizlemesi) finansal
  * içeriğin görünmemesi için tüm ekranı kaplayan logo + güvence ekranı. Dönünce kalkar.
  *
+ * HAREKETSİZLİK (idle): faresi olan cihazlarda (masaüstü/dizüstü) fare/klavye 10 sn hiç
+ * kıpırdamazsa örtü kendiliğinden devreye girer (masadan kalkınca); ilk hareket/tuşta kalkar.
+ * Dokunmatik telefonda KAPALI (okurken örtmek rahatsız eder; orada app-değiştirici örtüsü yeter).
+ *
  * Hız: <html>'e 'privacy-cover' sınıfı OLAY ANINDA senkron eklenir/çıkarılır (gösterim CSS ile,
  * index.css). React render'ı beklenmez -> işletim sisteminin önizleme için aldığı anlık görüntünün
  * veriyi değil örtüyü yakalama şansı artar.
@@ -20,25 +24,58 @@ export function PrivacyScreen() {
     let armed = false;
     const cover = () => { if (armed) root.classList.add('privacy-cover'); };
     const reveal = () => root.classList.remove('privacy-cover');
-    const onVisibility = () => { if (document.hidden) cover(); else reveal(); };
+
+    // --- Hareketsizlik (idle) örtüsü: SADECE faresi olan cihazlarda (masaüstü/dizüstü).
+    // Fare/klavye 10 sn hiç kıpırdamazsa (masadan kalkınca) örtü devreye girer; ilk harekette kalkar.
+    // Dokunmatik telefon hariç: 'hover:hover ve pointer:fine' birincil işaretçisi fare olanı seçer.
+    const IDLE_MS = 10_000;
+    const hasMouse = typeof window.matchMedia === 'function'
+      && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    let idleTimer: number | undefined;
+    const resetIdle = () => {
+      if (!hasMouse) return;
+      if (idleTimer !== undefined) window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(cover, IDLE_MS);
+    };
+    // Herhangi bir etkinlik: varsa idle-örtüsünü kaldır + sayacı sıfırdan başlat.
+    const onActivity = () => { reveal(); resetIdle(); };
+
+    // Geri dönüş (odak/pageshow/görünür): örtüyü kaldır + idle sayacını yeniden başlat.
+    const onShow = () => { reveal(); resetIdle(); };
+    const onVisibility = () => { if (document.hidden) cover(); else onShow(); };
 
     // "Her odak kaybında" ört: pencere blur (Alt+Tab), sekme gizlenince (Son Uygulamalar), pagehide.
     window.addEventListener('blur', cover);
-    window.addEventListener('focus', reveal);
+    window.addEventListener('focus', onShow);
     window.addEventListener('pagehide', cover);
-    window.addEventListener('pageshow', reveal);
+    window.addEventListener('pageshow', onShow);
     document.addEventListener('visibilitychange', onVisibility);
+
+    if (hasMouse) {
+      window.addEventListener('mousemove', onActivity, { passive: true });
+      window.addEventListener('mousedown', onActivity, { passive: true });
+      window.addEventListener('wheel', onActivity, { passive: true });
+      window.addEventListener('keydown', onActivity);
+    }
 
     reveal(); // başlangıçta kesinlikle örtü yok
     const armTimer = window.setTimeout(() => { armed = true; }, 600);
+    resetIdle(); // idle sayacını başlat (faresiz cihazda no-op)
 
     return () => {
       clearTimeout(armTimer);
+      if (idleTimer !== undefined) window.clearTimeout(idleTimer);
       window.removeEventListener('blur', cover);
-      window.removeEventListener('focus', reveal);
+      window.removeEventListener('focus', onShow);
       window.removeEventListener('pagehide', cover);
-      window.removeEventListener('pageshow', reveal);
+      window.removeEventListener('pageshow', onShow);
       document.removeEventListener('visibilitychange', onVisibility);
+      if (hasMouse) {
+        window.removeEventListener('mousemove', onActivity);
+        window.removeEventListener('mousedown', onActivity);
+        window.removeEventListener('wheel', onActivity);
+        window.removeEventListener('keydown', onActivity);
+      }
       root.classList.remove('privacy-cover');
     };
   }, []);
