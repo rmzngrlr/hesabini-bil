@@ -496,7 +496,9 @@ export default function Dashboard() {
       totalCashSpent = paidFixed + cashSpent;
   }
 
-  const remainingCash = totalCashResources - totalCashSpent;
+  // Kuruşa yuvarla + (-0 -> 0) normalize: aksi halde çok küçük negatif kalıntı (ör. -0.003)
+  // currency formatında "-₺0,00" (kırmızı, eksili) görünüyordu; 0 iken kırmızı/eksi olmasın.
+  const remainingCash = (Math.round((totalCashResources - totalCashSpent) * 100) / 100) || 0;
 
   // Ayın kalan günü (bugün dâhil) ve kalan bakiyeye göre günlük ortalama.
   // Yalnızca içinde bulunulan ay için anlamlıdır.
