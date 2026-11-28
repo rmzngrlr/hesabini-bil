@@ -3185,8 +3185,10 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         // Remove old CC_DEBT_TITLE entries to prevent accumulation
         const nextFixedExpenses = prev.fixedExpenses
             .filter(ex => ex.title !== CC_DEBT_TITLE)
-            // Sonraki ayin faturasi TAZE: taksitlendirme bayragi tasinmasin (yoksa odense borc uretmez).
-            .map(ex => ({ ...ex, isPaid: false, billInstallmentId: undefined }));
+            // Sonraki ayin faturasi TAZE olmali; taksitlendirme bayragi tasinmasin. (FixedExpense tipiyle
+            // ANOTASYON: aksi halde 'billInstallmentId: undefined' cikariminda ZORUNLU olup sonraki
+            // push'lari bozuyordu. resetMonth zaten olu; canli devir fast-forward faturalari taze uretir.)
+            .map((ex): FixedExpense => ({ ...ex, isPaid: false, billInstallmentId: undefined }));
 
         if (totalCCDebt > 0) {
           nextFixedExpenses.push({
