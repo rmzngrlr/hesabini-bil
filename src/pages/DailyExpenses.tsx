@@ -2582,7 +2582,6 @@ export default function DailyExpenses() {
                   </span>
                 </div>
                 {groupedExpenses[date].map((expense) => {
-                  const isGold = isGoldType(expense.type);
                   return (
                   <div
                     key={expense.id}
@@ -2595,7 +2594,9 @@ export default function DailyExpenses() {
                     )}
                   >
                     <div className="flex items-center gap-3">
-                        <div {...sel.pressProps(expense.id)} className={cn("p-2 rounded-full cursor-pointer", sel.isSelected(expense.id) ? "bg-primary text-primary-foreground" : expense.type === 'NAKIT' ? 'bg-green-500/10 text-green-500' : isGold ? 'bg-yellow-500/10 text-yellow-500' : 'bg-blue-500/10 text-blue-500')}>
+                        {/* İkon RENGİ artik yone bagli: gelir (amount>0) yesil, gider kirmizi (yesil gider celiskisini onler). */}
+                        {/* İkon SEKLI yontemi gosterir: Banknote=nakit, CreditCard=YK/doviz (asagida). */}
+                        <div {...sel.pressProps(expense.id)} className={cn("p-2 rounded-full cursor-pointer", sel.isSelected(expense.id) ? "bg-primary text-primary-foreground" : expense.amount > 0 ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500')}>
                           {sel.isSelected(expense.id) ? <Check size={20} /> : expense.type === 'NAKIT' ? <Banknote size={20} /> : <CreditCard size={20} />}
                         </div>
                         <div>
