@@ -53,6 +53,13 @@ export interface FixedExpense {
   ccStatementRouted?: string;
   /** KK ödemeli fatura ise, doğan kart borcunun yazılacağı kredi kartı (undefined => varsayılan). */
   cardId?: string;
+  /**
+   * SONRADAN TAKSİTLENDİRİLMİŞ KK faturası: set ise bu faturanın tek `bill-cc` kart borcu ÜRETİLMEZ
+   * (syncCCDebtsForList + routePaidBill atlar); kart yükü bunun yerine bu id'li taksit planının
+   * dilimlerinden gelir. Fatura `isPaid` kalır ("Ödenen Faturalar"da görünür). Plan silinince
+   * (deleteInstallment) bu alan temizlenir -> tek `bill-cc` yeniden üretilir.
+   */
+  billInstallmentId?: string;
 }
 
 export interface CustomIncome {

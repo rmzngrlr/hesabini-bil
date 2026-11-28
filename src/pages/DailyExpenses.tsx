@@ -3,7 +3,7 @@ import { useBudget } from '../context/BudgetContext';
 import { useAuth } from '../context/AuthContext';
 import type { DailyExpense } from '../types';
 import { Card } from '../components/ui/Card';
-import { Trash2, Banknote, CreditCard, Pencil, X, ArrowRightLeft, CheckCircle, Circle, Wallet, AlertTriangle, Check } from 'lucide-react';
+import { Trash2, Banknote, CreditCard, Pencil, X, ArrowRightLeft, CheckCircle, Circle, Wallet, AlertTriangle, Check, CalendarClock } from 'lucide-react';
 import { MonthNavigator } from '../components/MonthNavigator';
 import { format } from 'date-fns';
 import React, { useMemo, useEffect, useState, useRef } from 'react';
@@ -80,7 +80,9 @@ export default function DailyExpenses() {
     autoPaidBillsCount,
     dismissAutoPaidBill,
     todayStr,
-    creditCards
+    creditCards,
+    convertBillToInstallment,
+    deleteInstallment
   } = useBudget();
   const { username } = useAuth();
 
@@ -558,6 +560,9 @@ export default function DailyExpenses() {
   const [billCardId, setBillCardId] = useState<string>('');
   const [billDate, setBillDate] = useState(() => getTodayStr());
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
+  // "Sonradan taksitlendir" satir-ici paneli: hangi fatura acik + taksit adedi.
+  const [installmentizeBillId, setInstallmentizeBillId] = useState<string | null>(null);
+  const [installmentizeCount, setInstallmentizeCount] = useState('3');
   const [exchangeTabMode, setExchangeTabMode] = useState<'CURRENCY' | 'GOLD'>('CURRENCY');
   const [exchangeFromType, setExchangeFromType] = useState('NAKIT');
   const [exchangeToType, setExchangeToType] = useState('NAKIT');
@@ -1709,6 +1714,19 @@ export default function DailyExpenses() {
     setBillDate(getTodayStr());
   };
 
+  // Ödenmiş KK faturasını sonradan taksitlendir (satır-içi panelden onaylanınca).
+  const handleInstallmentizeBill = async (bill: any) => {
+    const count = parseInt(installmentizeCount);
+    if (!count || count < 2) return;
+    const ok = await askConfirmation(
+      `"${bill.title}" faturası ${count} taksit olarak bölünecek. Fatura "Ödendi" kalır; kart yükü ${count} aya yayılır. Onaylıyor musunuz?`
+    );
+    if (!ok) return;
+    convertBillToInstallment(bill.id, count);
+    setInstallmentizeBillId(null);
+    setInstallmentizeCount('3');
+  };
+
   const sortedDates = Object.keys(groupedExpenses).sort((a, b) =>
     new Date(b).getTime() - new Date(a).getTime()
   );
@@ -2414,6 +2432,11 @@ export default function DailyExpenses() {
                                 <Wallet size={10} /> Nakit
                               </span>
                             )}
+                            {bill.billInstallmentId && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary border border-primary/20 uppercase tracking-wider">
+                                <CalendarClock size={10} /> Taksitli
+                              </span>
+                            )}
                           </div>
                           <div className="text-sm text-muted-foreground whitespace-nowrap mt-0.5">
                             <span className="font-semibold text-foreground/95"><Secret>{bill.amount.toLocaleString('tr-TR')} ₺</Secret></span>
@@ -2422,26 +2445,76 @@ export default function DailyExpenses() {
                       </button>
 
                       {!sel.active && (
-                      <div className="flex items-center">
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleEditBill(bill); }}
-                          className="p-2 text-primary hover:text-primary/80 transition-colors"
-                        >
-                          <Pencil size={20} />
-                        </button>
-                        <button
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            if (await askConfirmation('Bu fatura kaydını silmek istediğinize emin misiniz?')) {
-                              deleteFixedExpense(bill.id);
-                              if (editingBillId === bill.id) handleCancelEditBill();
-                            }
-                          }}
-                          className="p-2 text-muted-foreground hover:text-destructive transition-colors"
-                        >
-                          <Trash2 size={20} />
-                        </button>
-                      </div>
+                        installmentizeBillId === bill.id ? (
+                          // Satir-ici taksit adedi paneli (ödenmiş KK faturası).
+                          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="number"
+                              min="2"
+                              max="24"
+                              value={installmentizeCount}
+                              onChange={(e) => setInstallmentizeCount(e.target.value)}
+                              aria-label="Taksit adedi"
+                              className="w-14 h-9 px-2 rounded-lg bg-secondary text-foreground text-center text-sm outline-none focus:ring-2 focus:ring-primary"
+                            />
+                            <button
+                              onClick={() => handleInstallmentizeBill(bill)}
+                              className="h-9 px-2.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+                            >
+                              Taksitle
+                            </button>
+                            <button
+                              onClick={() => { setInstallmentizeBillId(null); }}
+                              aria-label="Vazgeç"
+                              className="p-2 text-muted-foreground"
+                            >
+                              <X size={18} />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center">
+                            {bill.paymentMethod === 'KK' && bill.isPaid && bill.date && !bill.billInstallmentId && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setInstallmentizeCount('3'); setInstallmentizeBillId(bill.id); }}
+                                title="Taksitlendir"
+                                className="p-2 text-primary hover:text-primary/80 transition-colors"
+                              >
+                                <CalendarClock size={20} />
+                              </button>
+                            )}
+                            {bill.billInstallmentId && (
+                              <button
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  const iid = bill.billInstallmentId;
+                                  if (iid && await askConfirmation('Taksitlendirmeyi geri al? Fatura tekrar tek seferlik kart borcuna döner.')) deleteInstallment(iid);
+                                }}
+                                title="Taksitlendirmeyi geri al"
+                                className="p-2 text-amber-500 hover:text-amber-600 transition-colors"
+                              >
+                                <CalendarClock size={20} />
+                              </button>
+                            )}
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleEditBill(bill); }}
+                              className="p-2 text-primary hover:text-primary/80 transition-colors"
+                            >
+                              <Pencil size={20} />
+                            </button>
+                            <button
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                if (await askConfirmation('Bu fatura kaydını silmek istediğinize emin misiniz?')) {
+                                  deleteFixedExpense(bill.id);
+                                  if (editingBillId === bill.id) handleCancelEditBill();
+                                }
+                              }}
+                              className="p-2 text-muted-foreground hover:text-destructive transition-colors"
+                            >
+                              <Trash2 size={20} />
+                            </button>
+                          </div>
+                        )
                       )}
                     </div>
                   ))}

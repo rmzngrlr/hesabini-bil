@@ -198,6 +198,11 @@ interface BudgetContextType {
   addInstallment: (installment: Omit<Installment, 'id' | 'remainingInstallments'>) => void;
   deleteInstallment: (id: string) => void;
   /**
+   * Ödenmiş KK faturasını sonradan taksitlendir (fatura "Ödendi" kalır, tek bill-cc yerine taksit
+   * dilimleri çıkar). Geri alma: o planı deleteInstallment ile sil.
+   */
+  convertBillToInstallment: (billId: string, count: number) => void;
+  /**
    * Bir taksitin BELLİ bir aydaki tutarını elle değiştir (plan-modu ay-ay tablosu). Toplam SERBEST
    * (her ay bağımsız; fark otomatik dengelenmez). amount pozitif verilir (işaret içeride negatife
    * çevrilir); null => override'ı kaldır ve o ayı varsayılana (installmentSliceAmount) döndür.
@@ -465,7 +470,8 @@ const routePaidBill = (
   currentMonth: string
 ): { bill: FixedExpense; futureData: BudgetState['futureData'] } => {
   let fd = clearRoutedStmtBill(futureData, bill.id, bill.ccStatementRouted);
-  const isDueKKBill = !!bill.isBill && bill.paymentMethod === 'KK' && !!bill.isPaid && !!bill.date;
+  // billInstallmentId set ise fatura taksitli -> stmtbill'e de yonlendirme (yuk taksitten gelir).
+  const isDueKKBill = !!bill.isBill && bill.paymentMethod === 'KK' && !!bill.isPaid && !!bill.date && !bill.billInstallmentId;
   const sm = isDueKKBill ? (statementMonth(bill.date, cutoff) || currentMonth) : currentMonth;
   if (isDueKKBill && sm > currentMonth) {
     const rid = `stmtbill-${bill.id}`;
@@ -477,7 +483,8 @@ const routePaidBill = (
 };
 
 const syncCCDebtsForList = (fixedExpenses: FixedExpense[], ccDebts: CCDebt[]): CCDebt[] => {
-  const activePaidBills = (fixedExpenses || []).filter(e => e.isBill && e.paymentMethod === 'KK' && e.isPaid && !e.ccStatementRouted);
+  // billInstallmentId set ise fatura taksitlendirilmis -> tek bill-cc URETME (yuk taksitten gelir).
+  const activePaidBills = (fixedExpenses || []).filter(e => e.isBill && e.paymentMethod === 'KK' && e.isPaid && !e.ccStatementRouted && !e.billInstallmentId);
   const activeBillIds = new Set(activePaidBills.map(e => `bill-cc-${e.id}`));
 
   let updatedDebts = (ccDebts || []).filter(d => {
@@ -1971,7 +1978,8 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         // TEKRAR uretme; yoksa ekstrede iki satir + toplamda cift para olur. bill-cc- yoksa
         // (or. baska yoldan odendi) proj-bill-cc- yedek olarak uretilir.
         const monthlyKKBillDebts: CCDebt[] = monthFixedExpenses
-          .filter(e => e.isBill && e.paymentMethod === 'KK' && e.isPaid && !allCCDebts.some(d => d.id === `bill-cc-${e.id}`))
+          // billInstallmentId set ise fatura taksitli -> proj-bill-cc URETME (yuk taksit diliminden gelir).
+          .filter(e => e.isBill && e.paymentMethod === 'KK' && e.isPaid && !e.billInstallmentId && !allCCDebts.some(d => d.id === `bill-cc-${e.id}`))
           .map(e => ({
             id: `proj-bill-cc-${e.id}`,
             description: `Fatura: ${e.title}`,
@@ -2761,11 +2769,69 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     });
   };
 
+  // Odenmis KK faturasini SONRADAN taksitlendir: fatura "Odendi" kalir (billInstallmentId ile
+  // isaretlenir -> sync/route tek bill-cc URETMEZ); kart yuku bunun yerine taksit dilimlerinden gelir.
+  // Ilk dilim faturanin ekstresine duser (addInstallment ile ayni capa/materyalize mantigi). Geri
+  // alma: deleteInstallment plani silerken faturanin bagini temizler -> tek bill-cc yeniden uretilir.
+  const convertBillToInstallment = (billId: string, count: number) => {
+    setRealState(prev => {
+      const bill = prev.fixedExpenses.find(e => e.id === billId);
+      if (!bill || !bill.isBill || bill.paymentMethod !== 'KK' || !bill.isPaid || !bill.date) return prev;
+      if (bill.billInstallmentId || count < 2) return prev;
+      const total = -Math.abs(bill.amount);
+      const base: Installment = {
+        id: generateId(),
+        description: bill.title,
+        cardId: bill.cardId,
+        totalAmount: total,
+        installmentCount: count,
+        remainingInstallments: count,
+        monthlyAmount: installmentSliceAmount({ totalAmount: total, installmentCount: count }, count),
+        startDate: new Date(bill.date).toISOString(),
+      };
+      const first = installmentFirstMonth(base, prev.creditCards, prev.statementCutoffDay, prev.currentMonth);
+      const off = monthDiff(first, prev.currentMonth);
+      const k0 = off + 1;
+      const newInst: Installment = { ...base, startMonth: first, remainingInstallments: Math.max(0, count - Math.max(0, off)) };
+
+      // Faturayi isaretle + eski routing'i temizle; tek bill-cc'yi ve routed stmtbill'i kaldir.
+      const fixedExpenses = prev.fixedExpenses.map(e => e.id === billId ? { ...e, billInstallmentId: newInst.id, ccStatementRouted: undefined } : e);
+      let ccDebts = prev.ccDebts.filter(d => d.id !== `bill-cc-${billId}`);
+      const futureData = clearRoutedStmtBill(prev.futureData, billId, bill.ccStatementRouted);
+
+      if (k0 >= 1 && k0 <= count) {
+        ccDebts = [...ccDebts, {
+          id: generateId(),
+          description: `${newInst.description} (${k0}/${count})`,
+          amount: installmentSliceAmount(newInst, k0),
+          date: installmentDate(newInst.startDate, k0),
+          cardId: newInst.cardId,
+          installmentId: newInst.id,
+          currentInstallment: k0,
+          totalInstallments: count,
+        }];
+      }
+      return { ...prev, installments: [...prev.installments, newInst], fixedExpenses, ccDebts, futureData };
+    });
+  };
+
   const deleteInstallment = (id: string) => {
-    setRealState(prev => ({
-      ...prev,
-      installments: prev.installments.filter(i => i.id !== id)
-    }));
+    setRealState(prev => {
+      // Fatura-bagli plan mi? Oyleyse TEMIZ geri alma: plan + bu-ay dilimi kaldir, fatura bagini
+      // coz -> syncCCDebtsForList tek bill-cc'yi yeniden uretir. (Normal taksitlerde eski davranis:
+      // yalniz plan listeden duser, gerceklesmis dilimler kalir = "gelecek aylar olusmaz".)
+      const linkedBill = prev.fixedExpenses.find(e => e.billInstallmentId === id);
+      if (linkedBill) {
+        const next: BudgetState = {
+          ...prev,
+          installments: prev.installments.filter(i => i.id !== id),
+          ccDebts: prev.ccDebts.filter(d => d.installmentId !== id),
+          fixedExpenses: prev.fixedExpenses.map(e => e.id === linkedBill.id ? { ...e, billInstallmentId: undefined } : e),
+        };
+        return { ...next, ccDebts: syncCCDebtsForList(next.fixedExpenses, next.ccDebts) };
+      }
+      return { ...prev, installments: prev.installments.filter(i => i.id !== id) };
+    });
   };
 
   // Plan-modu ay-ay tablosunda bir dilimin tutarini elle degistir. TOPLAM SERBEST (her ay bagimsiz).
@@ -3119,7 +3185,8 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         // Remove old CC_DEBT_TITLE entries to prevent accumulation
         const nextFixedExpenses = prev.fixedExpenses
             .filter(ex => ex.title !== CC_DEBT_TITLE)
-            .map(ex => ({ ...ex, isPaid: false }));
+            // Sonraki ayin faturasi TAZE: taksitlendirme bayragi tasinmasin (yoksa odense borc uretmez).
+            .map(ex => ({ ...ex, isPaid: false, billInstallmentId: undefined }));
 
         if (totalCCDebt > 0) {
           nextFixedExpenses.push({
@@ -3401,6 +3468,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             setStatementCutoffDay,
             addInstallment,
             deleteInstallment,
+            convertBillToInstallment,
             setInstallmentOverride,
             creditCards: realState.creditCards ?? [makeDefaultCard()],
             addCreditCard,
