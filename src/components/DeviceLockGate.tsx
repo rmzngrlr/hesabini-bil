@@ -42,6 +42,8 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [pin, setPin] = useState('');
   const autoBioTriedRef = useRef(false);
+  // Biyometri varken kilit ekrani ONCE parmak izini gosterir; "PIN ile gir" ile tus takimina gecilir.
+  const [showPinEntry, setShowPinEntry] = useState(false);
   // "PIN'i unuttum": hesap sifresiyle dogrulayip hesaptaki PIN'i sifirla.
   const [showForgot, setShowForgot] = useState(false);
   const [pwd, setPwd] = useState('');
@@ -76,6 +78,10 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!lockActive) setUnlocked(true);
   }, [lockActive]);
+
+  // Her YENI kilitte parmak izi gorunumune don (bio birincil). Kilitliyken PIN'e gecildiyse
+  // (showPinEntry=true) o secimi korur; yalniz kilitlenme aninda (unlocked: true->false) sifirlar.
+  useEffect(() => { if (!unlocked) setShowPinEntry(false); }, [unlocked]);
 
   // Aktiflik takibi + idle kilit. "Son aktif" GERCEK etkilesimde tazelenir (throttle
   // 5sn). 15sn kontrol: sekme acik+gorunur olsa BILE son etkilesimden bu yana gecen
@@ -150,6 +156,7 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
   };
 
   const attemptBiometric = async () => {
+    if (verifying) return;
     setVerifying(true);
     setError(null);
     try {
@@ -163,20 +170,30 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
     }
   };
 
-  // PIN YOKSA (yalniz biyometri): dugme beklemeden dogrudan parmak izi istemini ac.
+  // Kilitlenince biyometriyi BIRINCIL yap: dugme beklemeden parmak izi istemini otomatik dene.
+  // Masaustu tarayicilari (Chrome/Edge) bunu kullanici-hareketi OLMADAN acabilir -> sifir dokunus.
+  // Mobil/iOS WebAuthn kullanici-hareketi ZORUNLU kildigindan burada sessizce duser; o zaman bio
+  // ekranindaki buyuk alana TEK dokunus istemi acar (render'a bak). PIN her zaman yedek kalir.
   useEffect(() => {
     if (unlocked) { autoBioTriedRef.current = false; return; }
-    if (!lockActive || pinSet || !bioAvailable || autoBioTriedRef.current) return;
+    if (!lockActive || !bioAvailable || autoBioTriedRef.current) return;
     autoBioTriedRef.current = true;
+    setVerifying(true);
     (async () => {
       try {
         const ok = await verifyDeviceLock();
         if (ok) { markActive(); setUnlocked(true); }
-      } catch { /* sessiz: dugme kalir */ }
+      } catch { /* sessiz: mobilde dokunusa/PIN'e dus */ }
+      finally { setVerifying(false); }
     })();
-  }, [unlocked, lockActive, pinSet, bioAvailable]);
+  }, [unlocked, lockActive, bioAvailable]);
 
   if (unlocked) return <>{children}</>;
+
+  // Hangi gorunum: biyometri BIRINCIL (bioView) mi, PIN tus takimi (pinView) mi?
+  // Biyometri varsa once o gosterilir; yoksa PIN. "PIN ile gir" bunlar arasinda gecis yaptirir.
+  const bioView = bioAvailable && !showPinEntry;
+  const pinView = pinSet && (showPinEntry || !bioAvailable);
 
   const digitKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
@@ -188,11 +205,39 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
       <div className="text-center space-y-1">
         <h1 className="text-xl font-bold">Uygulama kilitli</h1>
         <p className="text-sm text-muted-foreground">
-          {pinSet ? 'PIN kodunuzu girin.' : 'Devam etmek için cihaz kilidinizle doğrulayın.'}
+          {bioView ? 'Parmak izinizle doğrulayın.' : 'PIN kodunuzu girin.'}
         </p>
       </div>
 
-      {pinSet && pinLen > 0 && (
+      {bioView && (
+        // Biyometri BIRINCIL: buyuk parmak izi alanina (masaustunde otomatik acilir) TEK dokunus
+        // istemi acar. PIN tus takimi gizli; "PIN ile gir" ile acilir (yedek).
+        <div className="flex flex-col items-center gap-4">
+          <button
+            type="button"
+            onClick={attemptBiometric}
+            disabled={verifying}
+            aria-label="Parmak izi ile aç"
+            className="w-28 h-28 rounded-full bg-primary/10 text-primary flex items-center justify-center active:scale-95 transition disabled:opacity-60"
+          >
+            <Fingerprint size={52} />
+          </button>
+          <p className="text-sm text-muted-foreground">
+            {verifying ? 'Doğrulanıyor…' : (isMobile ? 'Açmak için dokunun' : 'Parmak izinizle doğrulayın')}
+          </p>
+          {pinSet && (
+            <button
+              type="button"
+              onClick={() => { setShowPinEntry(true); setError(null); }}
+              className="text-sm text-muted-foreground underline underline-offset-2"
+            >
+              PIN ile gir
+            </button>
+          )}
+        </div>
+      )}
+
+      {pinView && pinLen > 0 && (
         <div className="flex flex-col items-center gap-5 w-full max-w-[260px]">
           {isMobile ? (
             // Mobil: PIN noktaları + dokunmatik sayı tuş takımı (parmakla girilir).
@@ -258,9 +303,10 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {bioAvailable && (
+      {pinView && bioAvailable && (
         <button
-          onClick={attemptBiometric}
+          type="button"
+          onClick={() => { setError(null); setShowPinEntry(false); attemptBiometric(); }}
           disabled={verifying}
           className="flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground font-semibold disabled:opacity-60 transition-opacity"
         >
@@ -271,7 +317,7 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
       {error && <p className="text-sm text-red-500 text-center">{error}</p>}
 
       {/* PIN'i unuttum -> hesap sifresiyle dogrula ve hesaptaki PIN'i sifirla */}
-      {pinSet && !showForgot && (
+      {pinView && !showForgot && (
         <button
           onClick={() => { setShowForgot(true); setForgotError(null); }}
           className="text-sm text-muted-foreground underline underline-offset-2"
@@ -280,7 +326,7 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
         </button>
       )}
 
-      {pinSet && showForgot && (
+      {pinView && showForgot && (
         <form
           onSubmit={(e) => { e.preventDefault(); handleForgot(); }}
           className="flex flex-col items-center gap-3 w-full max-w-[260px]"
