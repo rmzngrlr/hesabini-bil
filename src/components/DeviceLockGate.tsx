@@ -172,20 +172,34 @@ export function DeviceLockGate({ children }: { children: ReactNode }) {
 
   // Kilitlenince biyometriyi BIRINCIL yap: dugme beklemeden parmak izi istemini otomatik dene.
   // Masaustu tarayicilari (Chrome/Edge) bunu kullanici-hareketi OLMADAN acabilir -> sifir dokunus.
-  // Mobil/iOS WebAuthn kullanici-hareketi ZORUNLU kildigindan burada sessizce duser; o zaman bio
-  // ekranindaki buyuk alana TEK dokunus istemi acar (render'a bak). PIN her zaman yedek kalir.
+  // Mobil/iOS WebAuthn kullanici-hareketi ZORUNLU kildigindan sessizce duser; o zaman bio ekranindaki
+  // buyuk alana TEK dokunus istemi acar (render'a bak). PIN her zaman yedek kalir.
+  // ONEMLI (bugfix): istemi YALNIZ uygulama GERCEKTEN onplandayken (gorunur + ODAKLI) ac. Sekme
+  // "gorunur" olsa bile baska app/pencere odaktayken idle-kilit devreye girince macOS Touch ID
+  // istemi ARKADA aciliyordu. Odak yoksa bekle; odak/gorunurluk donunce dene.
   useEffect(() => {
     if (unlocked) { autoBioTriedRef.current = false; return; }
     if (!lockActive || !bioAvailable || autoBioTriedRef.current) return;
-    autoBioTriedRef.current = true;
-    setVerifying(true);
-    (async () => {
+    let cancelled = false;
+    const run = async () => {
+      if (cancelled || autoBioTriedRef.current) return;
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return; // onplanda degil -> bekle
+      autoBioTriedRef.current = true;
+      setVerifying(true);
       try {
         const ok = await verifyDeviceLock();
-        if (ok) { markActive(); setUnlocked(true); }
+        if (!cancelled && ok) { markActive(); setUnlocked(true); }
       } catch { /* sessiz: mobilde dokunusa/PIN'e dus */ }
-      finally { setVerifying(false); }
-    })();
+      finally { if (!cancelled) setVerifying(false); }
+    };
+    run(); // onplandaysa hemen dener; degilse asagidaki dinleyiciler donuste dener
+    window.addEventListener('focus', run);
+    document.addEventListener('visibilitychange', run);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', run);
+      document.removeEventListener('visibilitychange', run);
+    };
   }, [unlocked, lockActive, bioAvailable]);
 
   if (unlocked) return <>{children}</>;
