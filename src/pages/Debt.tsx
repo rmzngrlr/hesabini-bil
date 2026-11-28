@@ -1,5 +1,5 @@
 import { useDraftState } from '../hooks/useDraftState';
-import { useBudget, generateId, resolveCardId, cardCutoffOf } from '../context/BudgetContext';
+import { useBudget, generateId, resolveCardId, cardCutoffOf, installmentSliceAmount } from '../context/BudgetContext';
 import { Card } from '../components/ui/Card';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -25,8 +25,15 @@ const addMonthsStr = (ym: string, n: number): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
+/** İki "YYYY-MM" arasi ay farki (b - a). Taksit dilim no'su k = monthDiffStr(first, ay)+1 icin. */
+const monthDiffStr = (a: string, b: string): number => {
+  const [ya, ma] = a.split('-').map(Number);
+  const [yb, mb] = b.split('-').map(Number);
+  return (yb - ya) * 12 + (mb - ma);
+};
+
 export default function Debt() {
-  const { state, viewDate, setViewDate, addCCDebt, updateCCDebt, deleteCCDebt, addInstallment, deleteInstallment, addDailyExpense, askConfirmation, todayStr, ccDueNotices, dismissCCDueNotice, statementCutoffDay, creditCards } = useBudget();
+  const { state, viewDate, setViewDate, addCCDebt, updateCCDebt, deleteCCDebt, addInstallment, deleteInstallment, setInstallmentOverride, addDailyExpense, askConfirmation, todayStr, ccDueNotices, dismissCCDueNotice, statementCutoffDay, creditCards } = useBudget();
 
   // --- Coklu kredi karti: tarih barinin altinda kart-cevirir bar. Tümü YOK; sayfa 1. kartta acilir,
   // ‹ › ile kartlar arasi gecilir. Yalniz Borç sayfasi gruplamasi; Bilanço tek toplam. Yonetim Ayarlar'da. ---
@@ -87,6 +94,18 @@ export default function Debt() {
   const [planMode, setPlanMode] = useState(false);
   // Plan modunda hangi taksitin ay-ay tablosu acik (kart basina bagimsiz; kalici degil).
   const [openPlanIds, setOpenPlanIds] = useState<Set<string>>(() => new Set());
+  // Plan-modu tablosunda elle duzenlenen dilim (cari + gelecek). null => duzenleme yok.
+  const [editSlice, setEditSlice] = useState<{ instId: string; month: string } | null>(null);
+  const [editSliceVal, setEditSliceVal] = useState('');
+  const commitEditSlice = () => {
+    if (!editSlice) return;
+    const v = editSliceVal.trim().replace(',', '.');
+    const num = parseFloat(v);
+    // Bos ya da gecersiz => override kaldir (varsayilana don); gecerli => o ayi sabitle.
+    setInstallmentOverride(editSlice.instId, editSlice.month, v === '' || !Number.isFinite(num) ? null : Math.abs(num));
+    setEditSlice(null);
+    setEditSliceVal('');
+  };
   const togglePlan = (id: string) => setOpenPlanIds(prev => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -195,12 +214,15 @@ export default function Debt() {
               const count = parseInt(installmentCount);
               if (count < 2) return;
 
+              const total = debtAmount; // girilen "Toplam tutar" (negatif); aylik dilimler bundan turer
               addInstallment({
                 description,
                 cardId: targetCardId,
-                totalAmount: debtAmount * count,
+                totalAmount: total,
                 installmentCount: count,
-                monthlyAmount: debtAmount,
+                // Temsili aylik = A kuralinin taban dilimi (son dilim hep taban). Gercek dilim
+                // tutarlari installmentSliceAmount ile turetilir; bu alan yalniz gosterim/legacy.
+                monthlyAmount: installmentSliceAmount({ totalAmount: total, installmentCount: count }, count),
                 startDate: new Date(date).toISOString()
               });
             } else {
@@ -295,7 +317,12 @@ export default function Debt() {
       const ov = state.futureData?.[month]?.installmentOverrides?.[inst.id];
       if (ov !== undefined) return Math.abs(ov);
     }
-    return Math.abs(inst.monthlyAmount);
+    // Varsayilan: A kurali ile o dilimin tutari (toplam/sayi + kurus dagitimi).
+    const first = inst.startMonth
+      || statementMonth((inst.startDate || '').slice(0, 10), cardCutoffOf(cards, inst.cardId, statementCutoffDay))
+      || getLocalMonth();
+    const k = monthDiffStr(first, month) + 1;
+    return Math.abs(installmentSliceAmount(inst, k));
   };
   // Bir taksitin TUM dilimlerinin (her ay kendi guncel tutariyla) toplami.
   const installmentTotal = (inst: Installment): number => {
@@ -526,10 +553,10 @@ export default function Debt() {
              />
           </div>
 
-          {/* Tutar; taksitliyken Taksit adedi ayni satirda. */}
+          {/* Tutar; taksitliyken "Toplam tutar" (aylik dilimler A kurali ile turetilir) + Taksit adedi ayni satirda. */}
           <div className="flex gap-2">
              <div className="flex-1 space-y-1">
-               <label className="text-xs text-muted-foreground">Tutar</label>
+               <label className="text-xs text-muted-foreground">{isInstallment ? 'Toplam tutar' : 'Tutar'}</label>
                <input
                  type="number"
                  placeholder="0.00"
@@ -553,6 +580,21 @@ export default function Debt() {
                </div>
              )}
           </div>
+
+          {/* Taksitli: girilen toplamdan A kurali ile aylik dilim onizlemesi (kurus dagitimi). */}
+          {isInstallment && (() => {
+            const total = Math.abs(parseFloat(amount)) || 0;
+            const cnt = parseInt(installmentCount) || 0;
+            if (total <= 0 || cnt < 2) return null;
+            const s1 = Math.abs(installmentSliceAmount({ totalAmount: total, installmentCount: cnt }, 1));
+            const sBase = Math.abs(installmentSliceAmount({ totalAmount: total, installmentCount: cnt }, cnt));
+            const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            return (
+              <div className="text-[11px] text-muted-foreground -mt-1 px-0.5">
+                {cnt} taksit × {fmt(sBase)}₺{s1 !== sBase ? ` (ilk ay ${fmt(s1)}₺)` : ''} = {fmt(total)}₺
+              </div>
+            );
+          })()}
 
           {/* Açıklama (öneri kutusu) — İşlemler ile aynı sırada en altta. */}
           <div className="space-y-1">
@@ -767,7 +809,41 @@ export default function Debt() {
                                   <td className={cn("py-1.5 px-1.5", isCurrent ? "text-primary font-medium" : "text-muted-foreground")}>{k}</td>
                                   <td className={cn("py-1.5 px-1.5", isCurrent ? "text-primary font-medium" : isEnd ? "text-foreground font-medium" : "text-muted-foreground")}>{formatShortMonth(month)}</td>
                                   <td className={cn("py-1.5 px-1.5 text-right", isCurrent ? "text-primary font-medium" : "text-foreground/90")}>
-                                    <Secret>{instMonthAmt(inst, month).toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' }).replace(/\s/g, '')}</Secret>
+                                    {(() => {
+                                      const amt = instMonthAmt(inst, month);
+                                      const fmt = amt.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' }).replace(/\s/g, '');
+                                      const editing = editSlice?.instId === inst.id && editSlice?.month === month;
+                                      if (editing) {
+                                        return (
+                                          <input
+                                            autoFocus
+                                            type="number"
+                                            inputMode="decimal"
+                                            value={editSliceVal}
+                                            onChange={(e) => setEditSliceVal(e.target.value)}
+                                            onBlur={commitEditSlice}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') { e.preventDefault(); commitEditSlice(); }
+                                              else if (e.key === 'Escape') { setEditSlice(null); setEditSliceVal(''); }
+                                            }}
+                                            className="w-full text-right bg-background border border-primary/40 rounded px-1 py-0.5 text-[13px] outline-none focus:ring-1 focus:ring-primary"
+                                          />
+                                        );
+                                      }
+                                      // Gecmis (odenmis) salt-okunur; cari + gelecek dokununca duzenlenir.
+                                      if (isPaid) return <Secret>{fmt}</Secret>;
+                                      return (
+                                        <button
+                                          type="button"
+                                          onClick={() => { setEditSlice({ instId: inst.id, month }); setEditSliceVal(String(amt)); }}
+                                          className="inline-flex items-center gap-1 underline decoration-dotted decoration-muted-foreground/50 underline-offset-2"
+                                          title="Tutarı düzenle"
+                                        >
+                                          <Secret>{fmt}</Secret>
+                                          <Pencil size={11} className="text-muted-foreground shrink-0" />
+                                        </button>
+                                      );
+                                    })()}
                                   </td>
                                   <td className="py-1.5 px-1.5 text-right whitespace-nowrap">
                                     {isEnd ? (

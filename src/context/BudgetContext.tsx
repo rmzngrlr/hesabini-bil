@@ -133,6 +133,28 @@ export const installmentDate = (startDate: string | undefined, k: number): strin
 };
 
 /**
+ * Bir taksitin k. diliminin VARSAYILAN tutarı (A kuralı — kuruş dağıtımı).
+ * Toplam (totalAmount) kuruşa çevrilip taksit sayısına bölünür; TAM bölünmeyen "artık" kuruş(lar)
+ * İLK dilimlere birer birer dağıtılır. Böylece tüm dilimlerin toplamı DAİMA totalAmount'a eşittir
+ * (ör. 4000/3 -> 1333,34 · 1333,33 · 1333,33). İşaret (borç negatif) korunur. k: 1-tabanlı.
+ * NOT: Legacy taksitlerde totalAmount = monthlyAmount × count (tam bölünür) -> her dilim eşit döner,
+ * yani geriye dönük uyumludur. Elle ay-bazlı override bu değeri EZER (çağıran kontrol eder).
+ */
+export const installmentSliceAmount = (
+  inst: { totalAmount: number; installmentCount: number },
+  k: number
+): number => {
+  const count = inst.installmentCount;
+  if (!count || count < 1) return 0;
+  const sign = inst.totalAmount < 0 ? -1 : 1;
+  const totalKurus = Math.round(Math.abs(inst.totalAmount) * 100);
+  const base = Math.floor(totalKurus / count);
+  const rem = totalKurus - base * count;          // 0 … count-1 adet fazladan kuruş
+  const kurus = base + (k <= rem ? 1 : 0);         // ilk `rem` dilime +1 kuruş
+  return (sign * kurus) / 100;
+};
+
+/**
  * Bir taksitin İLK diliminin ekstre ayı (tarih + karta özel kesim). currentMonth'tan BAĞIMSIZ,
  * KARARLI: yalnız startDate + kartın kesim gününe bağlı. Taksit dilimlerinin hangi aya düşeceği
  * ve numarası (k = monthDiff(firstMonth, ay)+1) bundan türetilir — böylece ileri/geri başlangıçlı
@@ -175,6 +197,14 @@ interface BudgetContextType {
   setStatementCutoffDay: (day: number | null) => void;
   addInstallment: (installment: Omit<Installment, 'id' | 'remainingInstallments'>) => void;
   deleteInstallment: (id: string) => void;
+  /**
+   * Bir taksitin BELLİ bir aydaki tutarını elle değiştir (plan-modu ay-ay tablosu). Toplam SERBEST
+   * (her ay bağımsız; fark otomatik dengelenmez). amount pozitif verilir (işaret içeride negatife
+   * çevrilir); null => override'ı kaldır ve o ayı varsayılana (installmentSliceAmount) döndür.
+   * Cari ay -> canlı ccDebt güncellenir; gelecek ay -> futureData[month].installmentOverrides.
+   * Geçmiş (ödenmiş) ayları çağıran göndermez.
+   */
+  setInstallmentOverride: (instId: string, month: string, amount: number | null) => void;
   /** Kredi kartlari (coklu kart). Bilanço tek toplam; kart yalniz Borç sayfasi grubu. */
   creditCards: CreditCard[];
   addCreditCard: (name: string, opts?: { color?: string; cutoffDay?: number | null }) => void;
@@ -1479,7 +1509,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
              nextMonthDebts.push({
                id: generateId(),
                description: `${inst.description} (${k}/${inst.installmentCount})`,
-               amount: inst.monthlyAmount,
+               amount: installmentSliceAmount(inst, k), // A kurali: kurus-dagitimli dilim tutari
                date: installmentDate(inst.startDate, k),
                cardId: inst.cardId,
                installmentId: inst.id,
@@ -1914,8 +1944,8 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             const first = installmentFirstMonth(inst, realState.creditCards, realState.statementCutoffDay, realState.currentMonth);
             const k = monthDiff(first, iterMonth) + 1;
             if (k >= 1 && k <= inst.installmentCount) {
-                 // Check for override
-                 let amount = inst.monthlyAmount;
+                 // Varsayilan: A kurali dilim tutari; elle ay-override varsa onu kullan.
+                 let amount = installmentSliceAmount(inst, k);
                  if (future.installmentOverrides && future.installmentOverrides[inst.id] !== undefined) {
                      amount = future.installmentOverrides[inst.id];
                  }
@@ -2718,7 +2748,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const newDebt: CCDebt = {
           id: generateId(),
           description: `${newInstallment.description} (${k0}/${count})`,
-          amount: newInstallment.monthlyAmount,
+          amount: installmentSliceAmount(newInstallment, k0), // A kurali: o dilimin kurus-dagitimli tutari
           date: installmentDate(newInstallment.startDate, k0),
           cardId: newInstallment.cardId,
           installmentId: newInstallment.id,
@@ -2736,6 +2766,48 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       ...prev,
       installments: prev.installments.filter(i => i.id !== id)
     }));
+  };
+
+  // Plan-modu ay-ay tablosunda bir dilimin tutarini elle degistir. TOPLAM SERBEST (her ay bagimsiz).
+  // amount null => override kaldir, o ay varsayilan installmentSliceAmount'a doner.
+  const setInstallmentOverride = (instId: string, month: string, amount: number | null) => {
+    setRealState(prev => {
+      const inst = prev.installments.find(i => i.id === instId);
+      if (!inst) return prev;
+      const first = installmentFirstMonth(inst, prev.creditCards, prev.statementCutoffDay, prev.currentMonth);
+      const k = monthDiff(first, month) + 1;
+      // Varsayilan (override yok) -> A kurali dilim tutari; isaret negatif (borc).
+      const signed = amount == null ? installmentSliceAmount(inst, k) : -Math.abs(amount);
+
+      if (month === prev.currentMonth) {
+        // Cari ay: canli ccDebt'i (installmentId eslesen) guncelle; yoksa materyalize et.
+        const existing = prev.ccDebts.find(d => d.installmentId === instId);
+        if (existing) {
+          return { ...prev, ccDebts: prev.ccDebts.map(d => d.id === existing.id ? { ...d, amount: signed } : d) };
+        }
+        if (k >= 1 && k <= inst.installmentCount) {
+          const newDebt: CCDebt = {
+            id: generateId(),
+            description: `${inst.description} (${k}/${inst.installmentCount})`,
+            amount: signed,
+            date: installmentDate(inst.startDate, k),
+            cardId: inst.cardId,
+            installmentId: inst.id,
+            currentInstallment: k,
+            totalInstallments: inst.installmentCount,
+          };
+          return { ...prev, ccDebts: [...prev.ccDebts, newDebt] };
+        }
+        return prev;
+      }
+
+      // Gelecek ay: futureData[month].installmentOverrides. null => kaydi sil (varsayilana don).
+      const fd = prev.futureData[month] || {};
+      const ov = { ...(fd.installmentOverrides || {}) };
+      if (amount == null) delete ov[instId];
+      else ov[instId] = signed;
+      return { ...prev, futureData: { ...prev.futureData, [month]: { ...fd, installmentOverrides: ov } } };
+    });
   };
 
   // --- Kredi kartlari (coklu kart). Bilanço/Varlıklarım TOPLAMI tek sayi; kart yalniz Borç
@@ -3032,7 +3104,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
              nextMonthDebts.push({
                id: generateId(),
                description: `${inst.description} (${k}/${inst.installmentCount})`,
-               amount: inst.monthlyAmount,
+               amount: installmentSliceAmount(inst, k), // A kurali: kurus-dagitimli dilim tutari
                date: installmentDate(inst.startDate, k),
                cardId: inst.cardId,
                installmentId: inst.id,
@@ -3329,6 +3401,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             setStatementCutoffDay,
             addInstallment,
             deleteInstallment,
+            setInstallmentOverride,
             creditCards: realState.creditCards ?? [makeDefaultCard()],
             addCreditCard,
             updateCreditCard,
