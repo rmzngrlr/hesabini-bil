@@ -5,7 +5,7 @@ import { useEffect } from 'react';
  * Uygulamalar / Uygulama Değiştirici, masaüstünde Alt+Tab · Mission Control önizlemesi) finansal
  * içeriğin görünmemesi için tüm ekranı kaplayan logo + güvence ekranı. Dönünce kalkar.
  *
- * HAREKETSİZLİK (idle): faresi olan cihazlarda (masaüstü/dizüstü) fare/klavye 10 sn hiç
+ * HAREKETSİZLİK (idle): faresi olan cihazlarda (masaüstü/dizüstü) fare/klavye 75 sn hiç
  * kıpırdamazsa örtü kendiliğinden devreye girer (masadan kalkınca); ilk hareket/tuşta kalkar.
  * Dokunmatik telefonda KAPALI (okurken örtmek rahatsız eder; orada app-değiştirici örtüsü yeter).
  *
@@ -26,9 +26,9 @@ export function PrivacyScreen() {
     const reveal = () => root.classList.remove('privacy-cover');
 
     // --- Hareketsizlik (idle) örtüsü: SADECE faresi olan cihazlarda (masaüstü/dizüstü).
-    // Fare/klavye 10 sn hiç kıpırdamazsa (masadan kalkınca) örtü devreye girer; ilk harekette kalkar.
+    // Fare/klavye 75 sn hiç kıpırdamazsa (masadan kalkınca) örtü devreye girer; ilk harekette kalkar.
     // Dokunmatik telefon hariç: 'hover:hover ve pointer:fine' birincil işaretçisi fare olanı seçer.
-    const IDLE_MS = 10_000;
+    const IDLE_MS = 75_000;
     const hasMouse = typeof window.matchMedia === 'function'
       && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     let idleTimer: number | undefined;
