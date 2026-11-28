@@ -33,7 +33,7 @@ const monthDiffStr = (a: string, b: string): number => {
 };
 
 export default function Debt() {
-  const { state, viewDate, setViewDate, addCCDebt, updateCCDebt, deleteCCDebt, addInstallment, deleteInstallment, setInstallmentOverride, addDailyExpense, askConfirmation, todayStr, ccDueNotices, dismissCCDueNotice, statementCutoffDay, creditCards } = useBudget();
+  const { state, viewDate, setViewDate, addCCDebt, updateCCDebt, deleteCCDebt, addInstallment, deleteInstallment, setInstallmentOverride, convertBillToInstallment, addDailyExpense, askConfirmation, todayStr, ccDueNotices, dismissCCDueNotice, statementCutoffDay, creditCards } = useBudget();
 
   // --- Coklu kredi karti: tarih barinin altinda kart-cevirir bar. Tümü YOK; sayfa 1. kartta acilir,
   // ‹ › ile kartlar arasi gecilir. Yalniz Borç sayfasi gruplamasi; Bilanço tek toplam. Yonetim Ayarlar'da. ---
@@ -77,6 +77,9 @@ export default function Debt() {
   // Duzenlenen harcama "sonradan taksitlendirilebilir" mi (tek-cekim gider, cari/gelecek) + karti.
   const [editConvertible, setEditConvertible] = useState(false);
   const [editCardId, setEditCardId] = useState<string | undefined>(undefined);
+  // Duzenlenen kalem bir FATURA kart borcu (bill-cc-<id>) ise fatura id'si; degilse null.
+  // Fatura dönüşümü convertBillToInstallment ile yapilir (fatura "Odendi" kalir).
+  const [editBillId, setEditBillId] = useState<string | null>(null);
   // Harcama, bakilan aydan farkli bir ekstreye dustugunde gosterilen gecici bilgi notu.
   const [addedNote, setAddedNote] = useState('');
 
@@ -148,14 +151,13 @@ export default function Debt() {
     setAmount(Math.abs(debt.amount).toString());
     setTransactionType(debt.amount >= 0 ? 'PAY' : 'SPEND');
     setIsInstallment(false); // baslangicta tek cekim; asagida "Taksitlendir" ile acilir
-    // Sonradan taksitlendirilebilir mi? Gercek tek-cekim GIDER (amount<0), zaten-taksit degil,
-    // fatura/projeksiyon kalemi degil, ve CARI/GELECEK ayda (gecmis ekstre kapandigi icin haric).
-    setEditConvertible(
-      debt.amount < 0 &&
-      !debt.installmentId &&
-      !/^(bill-cc|proj-bill-cc|proj)-/.test(debt.id) &&
-      viewDate >= getLocalMonth()
-    );
+    // Sonradan taksitlendirilebilir mi? (1) Gercek tek-cekim GIDER (amount<0, zaten-taksit degil,
+    // projeksiyon/fatura degil) VEYA (2) FATURA kart borcu (bill-cc-<id>) -> convertBillToInstallment.
+    // Her ikisi de yalniz CARI/GELECEK ayda (gecmis ekstre kapandigi icin haric).
+    const isBillCc = /^bill-cc-/.test(debt.id);
+    setEditBillId(isBillCc ? debt.id.replace(/^bill-cc-/, '') : null);
+    const regularCharge = debt.amount < 0 && !debt.installmentId && !/^(bill-cc|proj-bill-cc|proj)-/.test(debt.id);
+    setEditConvertible((isBillCc || regularCharge) && viewDate >= getLocalMonth());
     setEditCardId(debt.cardId);
     if (debt.date) {
         setDate(debt.date);
@@ -171,6 +173,7 @@ export default function Debt() {
     setEditingId(null);
     setEditConvertible(false);
     setEditCardId(undefined);
+    setEditBillId(null);
     setDescription('');
     setAmount('');
     setDate(getTodayStr());
@@ -204,20 +207,30 @@ export default function Debt() {
         if (isInstallment && editConvertible) {
             const count = parseInt(installmentCount);
             if (count < 2) return;
-            const ok = await askConfirmation(
-                `Bu harcama ${count} taksit olarak bölünecek; mevcut tek çekim kaydı kaldırılacak. Onaylıyor musunuz?`
-            );
-            if (!ok) return;
-            const total = -Math.abs(numAmount);
-            deleteCCDebt(editingId);
-            addInstallment({
-                description,
-                cardId: editCardId,
-                totalAmount: total,
-                installmentCount: count,
-                monthlyAmount: installmentSliceAmount({ totalAmount: total, installmentCount: count }, count),
-                startDate: new Date(date).toISOString(),
-            });
+            if (editBillId) {
+                // FATURA kart borcu -> fatura "Odendi" kalir; tek bill-cc yerine taksit dilimleri.
+                const ok = await askConfirmation(
+                    `Bu fatura ${count} taksit olarak bölünecek. Fatura "Ödendi" kalır; kart yükü ${count} aya yayılır. Onaylıyor musunuz?`
+                );
+                if (!ok) return;
+                convertBillToInstallment(editBillId, count, Math.abs(numAmount));
+            } else {
+                // Normal tek-cekim gider -> mevcut satir silinir + taksit plani kurulur.
+                const ok = await askConfirmation(
+                    `Bu harcama ${count} taksit olarak bölünecek; mevcut tek çekim kaydı kaldırılacak. Onaylıyor musunuz?`
+                );
+                if (!ok) return;
+                const total = -Math.abs(numAmount);
+                deleteCCDebt(editingId);
+                addInstallment({
+                    description,
+                    cardId: editCardId,
+                    totalAmount: total,
+                    installmentCount: count,
+                    monthlyAmount: installmentSliceAmount({ totalAmount: total, installmentCount: count }, count),
+                    startDate: new Date(date).toISOString(),
+                });
+            }
             setEditingId(null);
         } else {
             // Update existing debt
@@ -291,6 +304,7 @@ export default function Debt() {
     setInstallmentCount('2');
     setEditConvertible(false);
     setEditCardId(undefined);
+    setEditBillId(null);
 
     sessionStorage.removeItem('debt_draft_desc');
     sessionStorage.removeItem('debt_draft_amount');

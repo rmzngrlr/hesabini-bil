@@ -201,7 +201,7 @@ interface BudgetContextType {
    * Ödenmiş KK faturasını sonradan taksitlendir (fatura "Ödendi" kalır, tek bill-cc yerine taksit
    * dilimleri çıkar). Geri alma: o planı deleteInstallment ile sil.
    */
-  convertBillToInstallment: (billId: string, count: number) => void;
+  convertBillToInstallment: (billId: string, count: number, totalOverride?: number) => void;
   /**
    * Bir taksitin BELLİ bir aydaki tutarını elle değiştir (plan-modu ay-ay tablosu). Toplam SERBEST
    * (her ay bağımsız; fark otomatik dengelenmez). amount pozitif verilir (işaret içeride negatife
@@ -2773,12 +2773,13 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // isaretlenir -> sync/route tek bill-cc URETMEZ); kart yuku bunun yerine taksit dilimlerinden gelir.
   // Ilk dilim faturanin ekstresine duser (addInstallment ile ayni capa/materyalize mantigi). Geri
   // alma: deleteInstallment plani silerken faturanin bagini temizler -> tek bill-cc yeniden uretilir.
-  const convertBillToInstallment = (billId: string, count: number) => {
+  const convertBillToInstallment = (billId: string, count: number, totalOverride?: number) => {
     setRealState(prev => {
       const bill = prev.fixedExpenses.find(e => e.id === billId);
       if (!bill || !bill.isBill || bill.paymentMethod !== 'KK' || !bill.isPaid || !bill.date) return prev;
       if (bill.billInstallmentId || count < 2) return prev;
-      const total = -Math.abs(bill.amount);
+      // Toplam: Borç formunda duzenlenmis tutar verildiyse onu, yoksa faturanin tutarini kullan.
+      const total = -Math.abs(totalOverride ?? bill.amount);
       const base: Installment = {
         id: generateId(),
         description: bill.title,
