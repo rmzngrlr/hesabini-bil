@@ -830,17 +830,27 @@ export default function Debt() {
                                           />
                                         );
                                       }
-                                      // Gecmis (odenmis) salt-okunur; cari + gelecek dokununca duzenlenir.
-                                      if (isPaid) return <Secret>{fmt}</Secret>;
+                                      // Kalem yuvasi (w-3.5) HER satirda ayni -> tutarlar DAIMA ayni sag hizada.
+                                      // Gecmis (odenmis) salt-okunur: bos yuva; cari + gelecek dokununca duzenlenir.
+                                      if (isPaid) {
+                                        return (
+                                          <div className="flex items-center justify-end gap-1">
+                                            <Secret>{fmt}</Secret>
+                                            <span className="w-3.5 shrink-0" aria-hidden="true" />
+                                          </div>
+                                        );
+                                      }
                                       return (
                                         <button
                                           type="button"
                                           onClick={() => { setEditSlice({ instId: inst.id, month }); setEditSliceVal(String(amt)); }}
-                                          className="inline-flex items-center gap-1 underline decoration-dotted decoration-muted-foreground/50 underline-offset-2"
+                                          className="flex items-center justify-end gap-1 w-full"
                                           title="Tutarı düzenle"
                                         >
-                                          <Secret>{fmt}</Secret>
-                                          <Pencil size={11} className="text-muted-foreground shrink-0" />
+                                          <span className="underline decoration-dotted decoration-muted-foreground/50 underline-offset-2">
+                                            <Secret>{fmt}</Secret>
+                                          </span>
+                                          <Pencil size={11} className="w-3.5 shrink-0 text-muted-foreground" />
                                         </button>
                                       );
                                     })()}
