@@ -74,6 +74,9 @@ export default function Debt() {
   const [installmentCount, setInstallmentCount] = useDraftState('debt_draft_inst_count', '2');
   const [transactionType, setTransactionType] = useDraftState<'SPEND' | 'PAY'>('debt_draft_tx_type', 'SPEND');
   const [editingId, setEditingId] = useDraftState<string | null>('debt_draft_editing_id', null);
+  // Duzenlenen harcama "sonradan taksitlendirilebilir" mi (tek-cekim gider, cari/gelecek) + karti.
+  const [editConvertible, setEditConvertible] = useState(false);
+  const [editCardId, setEditCardId] = useState<string | undefined>(undefined);
   // Harcama, bakilan aydan farkli bir ekstreye dustugunde gosterilen gecici bilgi notu.
   const [addedNote, setAddedNote] = useState('');
 
@@ -144,7 +147,16 @@ export default function Debt() {
     setDescription(debt.description);
     setAmount(Math.abs(debt.amount).toString());
     setTransactionType(debt.amount >= 0 ? 'PAY' : 'SPEND');
-    setIsInstallment(false); // Can't toggle installment on existing debt edit for now
+    setIsInstallment(false); // baslangicta tek cekim; asagida "Taksitlendir" ile acilir
+    // Sonradan taksitlendirilebilir mi? Gercek tek-cekim GIDER (amount<0), zaten-taksit degil,
+    // fatura/projeksiyon kalemi degil, ve CARI/GELECEK ayda (gecmis ekstre kapandigi icin haric).
+    setEditConvertible(
+      debt.amount < 0 &&
+      !debt.installmentId &&
+      !/^(bill-cc|proj-bill-cc|proj)-/.test(debt.id) &&
+      viewDate >= getLocalMonth()
+    );
+    setEditCardId(debt.cardId);
     if (debt.date) {
         setDate(debt.date);
     } else {
@@ -157,6 +169,8 @@ export default function Debt() {
 
   const cancelEdit = () => {
     setEditingId(null);
+    setEditConvertible(false);
+    setEditCardId(undefined);
     setDescription('');
     setAmount('');
     setDate(getTodayStr());
@@ -176,7 +190,7 @@ export default function Debt() {
   editCleanupRef.current = () => { if (editingId) cancelEdit(); };
   useEffect(() => () => editCleanupRef.current(), []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!description || !amount || !date) return;
     setAddedNote('');
@@ -184,14 +198,37 @@ export default function Debt() {
     const numAmount = parseFloat(amount);
 
     if (editingId) {
-        // Update existing debt
-        const finalAmount = transactionType === 'PAY' ? Math.abs(numAmount) : -Math.abs(numAmount);
-        updateCCDebt(editingId, {
-            description,
-            amount: finalAmount,
-            date
-        });
-        setEditingId(null);
+        // SONRADAN TAKSİTLENDİRME: tek-cekim gider duzenlenirken "Taksitlendir" acildiysa,
+        // mevcut tek satiri SIL + yerine taksit plani kur. Girilen tutar = TOPLAM; ilk dilim =
+        // harcamanin tarihi -> ayni ekstre (A kurali kalanini sonraki aylara dagitir).
+        if (isInstallment && editConvertible) {
+            const count = parseInt(installmentCount);
+            if (count < 2) return;
+            const ok = await askConfirmation(
+                `Bu harcama ${count} taksit olarak bölünecek; mevcut tek çekim kaydı kaldırılacak. Onaylıyor musunuz?`
+            );
+            if (!ok) return;
+            const total = -Math.abs(numAmount);
+            deleteCCDebt(editingId);
+            addInstallment({
+                description,
+                cardId: editCardId,
+                totalAmount: total,
+                installmentCount: count,
+                monthlyAmount: installmentSliceAmount({ totalAmount: total, installmentCount: count }, count),
+                startDate: new Date(date).toISOString(),
+            });
+            setEditingId(null);
+        } else {
+            // Update existing debt
+            const finalAmount = transactionType === 'PAY' ? Math.abs(numAmount) : -Math.abs(numAmount);
+            updateCCDebt(editingId, {
+                description,
+                amount: finalAmount,
+                date
+            });
+            setEditingId(null);
+        }
     } else {
         if (transactionType === 'PAY') {
             // Ortak bag: KK ödeme kaydi ile TL çıkışını bagla (silme/düzenlemede eşlenir).
@@ -252,6 +289,8 @@ export default function Debt() {
     setDate(getTodayStr());
     setIsInstallment(false);
     setInstallmentCount('2');
+    setEditConvertible(false);
+    setEditCardId(undefined);
 
     sessionStorage.removeItem('debt_draft_desc');
     sessionStorage.removeItem('debt_draft_amount');
@@ -609,7 +648,9 @@ export default function Debt() {
           </div>
 
           <div className="flex items-center gap-2 mt-2">
-             {transactionType === 'SPEND' && !editingId && (
+             {/* Yeni harcamada: Tek Çekim/Taksitli. Duzenlemede: yalniz tek-cekim gider
+                 donusturulebiliyorsa (editConvertible) "Taksitlendir" olarak cikar. */}
+             {((transactionType === 'SPEND' && !editingId) || (editingId && editConvertible)) && (
                <button
                  type="button"
                  onClick={() => setIsInstallment(!isInstallment)}
@@ -621,7 +662,7 @@ export default function Debt() {
                  )}
                >
                  <CalendarClock size={16} />
-                 {isInstallment ? 'Taksitli' : 'Tek Çekim'}
+                 {isInstallment ? 'Taksitli' : (editingId ? 'Taksitlendir' : 'Tek Çekim')}
                </button>
              )}
 
@@ -639,7 +680,7 @@ export default function Debt() {
                type="submit"
                className="flex-[2] h-11 bg-primary text-primary-foreground font-medium rounded-xl hover:bg-primary/90 transition-colors"
              >
-               {editingId ? 'Güncelle' : 'Ekle'}
+               {editingId ? (isInstallment && editConvertible ? 'Taksitlendir' : 'Güncelle') : 'Ekle'}
              </button>
           </div>
           {viewDate < getLocalMonth() && (
