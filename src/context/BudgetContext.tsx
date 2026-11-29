@@ -2827,6 +2827,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           ...prev,
           installments: prev.installments.filter(i => i.id !== id),
           ccDebts: prev.ccDebts.filter(d => d.installmentId !== id),
+          history: prev.history.map(h => ({ ...h, ccDebts: (h.ccDebts || []).filter(d => d.installmentId !== id) })),
           fixedExpenses: prev.fixedExpenses.map(e => e.id === linkedBill.id ? { ...e, billInstallmentId: undefined } : e),
         };
         return { ...next, ccDebts: syncCCDebtsForList(next.fixedExpenses, next.ccDebts) };
@@ -2848,18 +2849,31 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           cardId: inst.cardId,
         };
         const installments = prev.installments.filter(i => i.id !== id);
-        const ccDebts = prev.ccDebts.filter(d => d.installmentId !== id); // varsa cari dilimi kaldir
+        const ccDebts = prev.ccDebts.filter(d => d.installmentId !== id); // cari dilim(ler)i kaldir
+        const history = prev.history.map(h => ({ ...h, ccDebts: (h.ccDebts || []).filter(d => d.installmentId !== id) }));
         // first <= cari ay (normal; ya da devir sonrasi gecmise dusmus) -> cari kovaya; yalniz GELECEK
         // baslangic futureData'ya (gecmis futureData kovasina yazma).
         if (first <= prev.currentMonth) {
-          return { ...prev, installments, ccDebts: [...ccDebts, restored] };
+          return { ...prev, installments, ccDebts: [...ccDebts, restored], history };
         }
         const fd = prev.futureData[first] || {};
         const futureData = { ...prev.futureData, [first]: { ...fd, ccDebts: [...(fd.ccDebts || []), restored] } };
-        return { ...prev, installments, ccDebts, futureData };
+        return { ...prev, installments, ccDebts, history, futureData };
       }
 
-      return { ...prev, installments: prev.installments.filter(i => i.id !== id) };
+      // NORMAL (dönüştürülmemiş, faturasız) taksit: planı sil ama gerçekleşmiş dilimleri ÖKSÜZ
+      // bırakma -> installmentId/no sökülüp "(k/N)" atılarak bağımsız sade harcamaya çevrilir
+      // (cari + geçmiş). Gelecek dilimler zaten yalnız projeksiyon; plan gidince kendiliğinden durur.
+      const detach = (d: CCDebt): CCDebt => d.installmentId === id
+        ? { ...d, installmentId: undefined, currentInstallment: undefined, totalInstallments: undefined,
+            description: (d.description || '').replace(/\s*\(\d+\/\d+\)\s*$/, '') }
+        : d;
+      return {
+        ...prev,
+        installments: prev.installments.filter(i => i.id !== id),
+        ccDebts: prev.ccDebts.map(detach),
+        history: prev.history.map(h => ({ ...h, ccDebts: (h.ccDebts || []).map(detach) })),
+      };
     });
   };
 
