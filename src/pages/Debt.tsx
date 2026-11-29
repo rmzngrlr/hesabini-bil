@@ -358,6 +358,13 @@ export default function Debt() {
       .reduce((sum, d) => sum + d.amount, 0)
   );
   const pendingCount = visibleDebts.filter(d => isDebtPending(ccSettleDate(d), isCurrentMonth, todayStr)).length;
+  // "Ara ödemeler": CARI ayda, SEÇİLİ karta ŞU ANA KADAR gerçekleşmiş ödemeler (Ödeme/Yatırma =
+  // amount>0; ileri tarihli/bekleyen HARİÇ). Ay bitince (geçmiş ay) gösterilmez.
+  const interimPayments = isCurrentMonth
+    ? visibleDebts
+        .filter(d => d.amount > 0 && !isDebtPending(ccSettleDate(d), isCurrentMonth, todayStr))
+        .reduce((sum, d) => sum + d.amount, 0)
+    : 0;
 
   // Bir taksitin BELLI bir aydaki GERCEK tutari: gerceklesmis dilim (bu ay/gecmis) -> o ayin
   // ccDebt'inde installmentId eslesen kalemin tutari; gelecek ay -> futureData override; yoksa
@@ -561,6 +568,11 @@ export default function Debt() {
             {pendingCount > 0 && (
               <div className="text-xs text-muted-foreground mt-1">
                 günü gelmemiş {pendingCount} kalem hariç
+              </div>
+            )}
+            {interimPayments > 0 && (
+              <div className="text-xs text-muted-foreground mt-1">
+                Ara ödemeler: <span className="text-green-600 dark:text-green-400 font-medium"><Secret>{interimPayments.toLocaleString('tr-TR')} ₺</Secret></span>
               </div>
             )}
             {multiCard && (
