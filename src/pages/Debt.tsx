@@ -229,6 +229,7 @@ export default function Debt() {
                     installmentCount: count,
                     monthlyAmount: installmentSliceAmount({ totalAmount: total, installmentCount: count }, count),
                     startDate: new Date(date).toISOString(),
+                    convertedFromSingle: true, // "Taksiti sil" -> tek harcamaya geri don
                 });
             }
             setEditingId(null);

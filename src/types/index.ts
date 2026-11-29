@@ -129,6 +129,14 @@ export interface Installment {
   remainingInstallments: number;
   monthlyAmount: number;
   startDate: string; // ISO string
+  /**
+   * Bu taksit, mevcut TEK-ÇEKİM bir harcamanın "sonradan taksitlendirilmesi"yle oluştuysa true.
+   * deleteInstallment ("Taksiti sil") bunu görünce: dilimleri kaldırır + tam tutarlı TEK harcamayı
+   * (totalAmount, startDate, cardId) geri koyar -> harcama eski haline döner. (Normal eklenen
+   * taksitte false/undefined: eski davranış — plan düşer, gerçekleşmiş dilim kalır.) Fatura
+   * dönüşümü AYRI yolla (billInstallmentId) geri alınır.
+   */
+  convertedFromSingle?: boolean;
 }
 
 export interface MonthlyHistory {

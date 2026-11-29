@@ -2831,6 +2831,34 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         };
         return { ...next, ccDebts: syncCCDebtsForList(next.fixedExpenses, next.ccDebts) };
       }
+
+      // Mevcut bir harcamadan DÖNÜŞTÜRÜLMÜŞ taksit mi? Oyleyse "Taksiti sil" harcamayi ESKI haline
+      // dondurur: dilimleri (installmentId eslesen) kaldir + tam tutarli TEK harcamayi ilk-ay
+      // (startMonth) kovasina geri koy. Boylece ilk dilim oksuz kalmaz, eski tek satir geri gelir.
+      const inst = prev.installments.find(i => i.id === id);
+      if (inst && inst.convertedFromSingle) {
+        const first = inst.startMonth
+          || statementMonth((inst.startDate || '').slice(0, 10), cardCutoffOf(prev.creditCards, inst.cardId, prev.statementCutoffDay))
+          || prev.currentMonth;
+        const restored: CCDebt = {
+          id: generateId(),
+          description: inst.description,
+          amount: inst.totalAmount, // tam tutar (negatif)
+          date: (inst.startDate || '').slice(0, 10) || undefined,
+          cardId: inst.cardId,
+        };
+        const installments = prev.installments.filter(i => i.id !== id);
+        const ccDebts = prev.ccDebts.filter(d => d.installmentId !== id); // varsa cari dilimi kaldir
+        // first <= cari ay (normal; ya da devir sonrasi gecmise dusmus) -> cari kovaya; yalniz GELECEK
+        // baslangic futureData'ya (gecmis futureData kovasina yazma).
+        if (first <= prev.currentMonth) {
+          return { ...prev, installments, ccDebts: [...ccDebts, restored] };
+        }
+        const fd = prev.futureData[first] || {};
+        const futureData = { ...prev.futureData, [first]: { ...fd, ccDebts: [...(fd.ccDebts || []), restored] } };
+        return { ...prev, installments, ccDebts, futureData };
+      }
+
       return { ...prev, installments: prev.installments.filter(i => i.id !== id) };
     });
   };
