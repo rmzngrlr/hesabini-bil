@@ -523,6 +523,13 @@ export default function Dashboard() {
       .filter(d => !isDebtPending(ccSettleDate(d), isCurrentMonth, todayStr))
       .reduce((sum, d) => sum + d.amount, 0)
   );
+  // "Ara ödemeler" (TÜM kartlar): CARI ayda şu ana kadar gerçekleşmiş ödemeler (Ödeme/Yatırma =
+  // amount>0; ileri tarihli/bekleyen hariç). Ay bitince (geçmiş/gelecek) gösterilmez.
+  const interimPayments = isCurrentMonth
+    ? state.ccDebts
+        .filter(d => d.amount > 0 && !isDebtPending(ccSettleDate(d), isCurrentMonth, todayStr))
+        .reduce((sum, d) => sum + d.amount, 0)
+    : 0;
   
   // Progress Bar
   // If future, usage = fixed expenses / income
@@ -765,6 +772,11 @@ export default function Dashboard() {
            <div className="text-3xl font-bold text-red-500 mt-2">
              <Secret>{totalCCDebt.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' }).replace(/\s|\u00A0/g, '')}</Secret>
            </div>
+           {interimPayments > 0 && (
+             <div className="text-xs text-muted-foreground mt-1">
+               Ara ödemeler: <span className="text-green-600 dark:text-green-400 font-medium"><Secret>{interimPayments.toLocaleString('tr-TR')} ₺</Secret></span>
+             </div>
+           )}
            {isFuture && <div className="text-xs text-muted-foreground mt-1">Bu ay ödenecek taksitler</div>}
         </Card>
         </SwipeNavCard>
