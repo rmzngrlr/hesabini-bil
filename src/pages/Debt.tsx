@@ -156,7 +156,10 @@ export default function Debt() {
     // Her ikisi de yalniz CARI/GELECEK ayda (gecmis ekstre kapandigi icin haric).
     const isBillCc = /^bill-cc-/.test(debt.id);
     setEditBillId(isBillCc ? debt.id.replace(/^bill-cc-/, '') : null);
-    const regularCharge = debt.amount < 0 && !debt.installmentId && !/^(bill-cc|proj-bill-cc|proj)-/.test(debt.id);
+    // ÖKSÜZ dilim: installmentId var ama ebeveyn plan YOK (ör. eski revert-bug kalıntısı) -> artık
+    // bagimsiz bir harcama gibi; tekrar taksitlendirilebilsin. GERÇEK dilim (ebeveyn canli) haric.
+    const hasLiveParent = !!debt.installmentId && state.installments.some(i => i.id === debt.installmentId);
+    const regularCharge = debt.amount < 0 && !hasLiveParent && !/^(bill-cc|proj-bill-cc|proj)-/.test(debt.id);
     setEditConvertible((isBillCc || regularCharge) && viewDate >= getLocalMonth());
     setEditCardId(debt.cardId);
     if (debt.date) {
