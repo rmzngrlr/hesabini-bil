@@ -949,7 +949,7 @@ export default function Dashboard() {
         <div className={pieData.length > 0 ? "border-b border-border pb-6" : ""}>
             <div className="flex justify-between items-center text-sm mb-2">
                <span className="text-muted-foreground">{spendingLabel}: <Secret>{totalCashSpent.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' }).replace(/\s|\u00A0/g, '')}</Secret></span>
-               <span className="font-medium text-foreground">{(100 - usagePercentage).toFixed(1)}% Kalan</span>
+               <span className="font-medium text-foreground">{Math.max(0, 100 - usagePercentage).toFixed(1)}% Kalan</span>
             </div>
             <ProgressBar value={totalCashSpent} max={totalCashResources || 1} />
         </div>
