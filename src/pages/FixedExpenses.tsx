@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useDraftState } from '../hooks/useDraftState';
-import { useBudget, isFixedExpenseOverdue, daysInMonth, CC_DEBT_TITLE } from '../context/BudgetContext';
+import { useBudget, isFixedExpenseOverdue, daysInMonth, CC_DEBT_TITLE, buildAllowanceExpense } from '../context/BudgetContext';
 import { useAuth } from '../context/AuthContext';
 import { Card } from '../components/ui/Card';
 import { Plus, Trash2, CheckCircle, Circle, Pencil, X, Check } from 'lucide-react';
@@ -221,6 +221,17 @@ export default function FixedExpenses() {
   };
   const isFuture = viewDate > getLocalDateMonth();
   const isCurrentMonth = viewDate === getLocalDateMonth();
+
+  // Giderler listesi: PLANNED_VAULT ve faturalar haric. GELECEK (planlama) ayinda harçlık 0 olsa
+  // bile (kalem uretilmez) satiri SENTETIK olarak goster -> kalem/editor erisilebilir kalsin.
+  // (Bug: harçlığı 0 yapinca satir kayboluyor ve geri eklemenin yolu kalmiyordu.)
+  const fixedListForDisplay = (() => {
+    const base = state.fixedExpenses.filter(e => e.type !== 'PLANNED_VAULT' && !e.isBill);
+    if (isFuture && !base.some(e => e.isAllowance)) {
+      return [...base, buildAllowanceExpense(viewDate, 0)];
+    }
+    return base;
+  })();
 
   // Nakit harclik: hesap ANLIK (yazarken), uygulama ONAYA bagli (tik tusu).
   // previewDaily/previewTotal yazilan degerden turer; dailyAllowance ise
@@ -527,7 +538,7 @@ export default function FixedExpenses() {
       </form>
 
       <div className="space-y-3">
-        {state.fixedExpenses.filter(e => e.type !== 'PLANNED_VAULT' && !e.isBill).map((expense) => (
+        {fixedListForDisplay.map((expense) => (
           <div key={expense.id} className={cn(expense.isAllowance && allowanceEditorOpen && "rounded-xl glass overflow-hidden")}>
           <div
             data-search-key={searchKeyFor('fixed', expense.id)}
@@ -600,7 +611,7 @@ export default function FixedExpenses() {
                   <Pencil size={20} />
                 </button>
               )}
-              {expense.title !== CC_DEBT_TITLE && (
+              {expense.title !== CC_DEBT_TITLE && !(expense.isAllowance && expense.amount === 0) && (
               <button
                 onClick={async (e) => {
                   e.stopPropagation();
