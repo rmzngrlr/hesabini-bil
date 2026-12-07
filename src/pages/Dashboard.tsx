@@ -723,9 +723,9 @@ export default function Dashboard() {
   ];
   const calendarAssetMeta: Record<string, AssetMeta> = (() => {
     const m: Record<string, AssetMeta> = {
-      NAKIT: { label: 'Nakit', symbol: '₺', isGold: false, summaryGroup: 'TL', code: 'TL', order: 0 },
-      KK: { label: 'Kredi Kartı', symbol: '₺', isGold: false, summaryGroup: 'TL', code: 'KK', order: 1 },
-      YK: { label: 'Yemek Kartı', symbol: '₺', isGold: false, summaryGroup: 'YK', code: 'YK', order: 2 },
+      NAKIT: { label: 'Nakit', symbol: '₺', isGold: false, summaryGroup: 'TL', order: 0 },
+      KK: { label: 'Kredi Kartı', symbol: '₺', isGold: false, summaryGroup: 'TL', order: 1 },
+      YK: { label: 'Yemek Kartı', symbol: '₺', isGold: false, summaryGroup: 'YK', order: 2 },
     };
     let ord = 3;
     calendarItems.forEach(it => {
@@ -735,7 +735,6 @@ export default function Dashboard() {
         symbol: getAssetUnitLabel(it.asset),
         isGold: isGoldType(it.asset),
         summaryGroup: it.asset,
-        code: getAssetUnitLabel(it.asset),
         order: ord++,
       };
     });

@@ -15,7 +15,6 @@ export interface AssetMeta {
   symbol: string;       // birim sembolü (₺, $, Gram)
   isGold: boolean;      // (bilgi amaçlı)
   summaryGroup: string; // ÖZET birleştirme grubu: 'TL' => NAKIT + KK aynı ₺ satırında toplanır
-  code: string;         // GÜN HÜCRESİNDE kısa ayırt edici kod ('₺','KK','YK','$','Gram'...)
   order: number;        // gösterim sırası
 }
 
@@ -48,7 +47,7 @@ export function SpendingCalendar({
   useEffect(() => { setStart(null); setEnd(null); }, [viewDate]);
 
   const metaOf = (asset: string): AssetMeta =>
-    assetMeta[asset] || { label: asset, symbol: '', isGold: false, summaryGroup: asset, code: asset, order: 99 };
+    assetMeta[asset] || { label: asset, symbol: '', isGold: false, summaryGroup: asset, order: 99 };
 
   // Gün × varlık toplamı + ay dışı (grup bazında).
   const { perDay, otherByGroup } = useMemo(() => {
@@ -217,7 +216,7 @@ export function SpendingCalendar({
                 <span className="flex flex-col items-center gap-0.5 w-full">
                   {assets.map(a => (
                     <span key={a.asset} className={`text-[9px] leading-tight text-center ${sel === 2 ? '' : valueColor}`}>
-                      {a.meta.code} <Secret>{fmt(a.val)}</Secret>
+                      {a.meta.label} <Secret>{fmt(a.val)}</Secret> {a.meta.symbol}
                     </span>
                   ))}
                 </span>
