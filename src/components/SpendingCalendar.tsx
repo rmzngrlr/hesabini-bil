@@ -133,22 +133,42 @@ export function SpendingCalendar({
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(0);
 
-  // Seçili aralık özeti: grup bazında topla.
+  // Tüm hücreler AYNI yükseklikte olsun: en çok satıra sahip günün satır sayısına göre min-height
+  // (içerik arttıkça hepsi birlikte büyür → grid uyumlu/düzgün görünür).
+  let maxDayLines = 0;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const n = dayAssets(d).length;
+    if (n > maxDayLines) maxDayLines = n;
+  }
+  const cellMinHeight = Math.max(52, 30 + maxDayLines * 14);
+
+  // Seçili aralık özeti: her VARLIK ayrı satır + çok-varlıklı grup (TL: Nakit+KK) için TOPLAM satırı.
   const r = selRange();
-  const groupTotals: Record<string, number> = {};
+  const assetTotals: Record<string, number> = {};
   if (r) {
     for (let d = r.lo; d <= r.hi; d++) {
       const dd = perDay[d];
       if (!dd) continue;
       Object.keys(dd).forEach(asset => {
-        const g = metaOf(asset).summaryGroup;
-        groupTotals[g] = (groupTotals[g] || 0) + (mode === 'gider' ? dd[asset].expense : dd[asset].income);
+        assetTotals[asset] = (assetTotals[asset] || 0) + (mode === 'gider' ? dd[asset].expense : dd[asset].income);
       });
     }
   }
-  const summaryGroups = Object.keys(groupTotals)
-    .filter(g => groupTotals[g] > 0)
-    .sort((a, b) => (groupMeta[a]?.order ?? 99) - (groupMeta[b]?.order ?? 99));
+  const summaryAssets = Object.keys(assetTotals)
+    .filter(a => assetTotals[a] > 0)
+    .sort((a, b) => metaOf(a).order - metaOf(b).order);
+  const summaryLines: { key: string; label: string; value: number; symbol: string; isTotal: boolean }[] = [];
+  summaryAssets.forEach((asset, idx) => {
+    const mm = metaOf(asset);
+    summaryLines.push({ key: asset, label: mm.label, value: assetTotals[asset], symbol: mm.symbol, isTotal: false });
+    const g = mm.summaryGroup;
+    const inGroup = summaryAssets.filter(a => metaOf(a).summaryGroup === g);
+    const isLastOfGroup = idx === summaryAssets.length - 1 || metaOf(summaryAssets[idx + 1]).summaryGroup !== g;
+    if (isLastOfGroup && inGroup.length >= 2) {
+      const total = inGroup.reduce((s, a) => s + assetTotals[a], 0);
+      summaryLines.push({ key: `${g}-total`, label: groupMeta[g]?.label || g, value: total, symbol: groupMeta[g]?.symbol || mm.symbol, isTotal: true });
+    }
+  });
   const summaryLabel = r
     ? (r.lo === r.hi ? `${r.lo} ${monthName} ${year}` : `${r.lo}–${r.hi} ${monthName} ${year}`)
     : '';
@@ -197,7 +217,8 @@ export function SpendingCalendar({
               key={day}
               type="button"
               onClick={() => pick(day)}
-              className={`min-h-[52px] rounded-xl border flex flex-col items-center justify-start gap-0.5 pt-1.5 pb-1 px-1 transition-colors ${
+              style={{ minHeight: `${cellMinHeight}px` }}
+              className={`rounded-xl border flex flex-col items-center justify-start gap-0.5 pt-1.5 pb-1 px-1 transition-colors ${
                 sel === 2
                   ? 'bg-primary border-primary text-primary-foreground'
                   : sel === 1
@@ -229,16 +250,18 @@ export function SpendingCalendar({
       </div>
 
       <div className="rounded-xl bg-primary/10 border border-primary/25 px-4 py-3 min-h-[48px] flex items-center">
-        {r && summaryGroups.length > 0 ? (
+        {r && summaryLines.length > 0 ? (
           <div className="text-sm space-y-1 w-full">
             <div className="text-muted-foreground text-xs">
               {summaryLabel}{r.lo !== r.hi ? ` · ${r.hi - r.lo + 1} gün` : ''} · {mode === 'gider' ? 'gider' : 'gelir'}
             </div>
-            {summaryGroups.map(g => (
-              <div key={g} className="flex justify-between gap-3">
-                <span className="text-muted-foreground">{groupMeta[g]?.label || g}</span>
+            {summaryLines.map(ln => (
+              <div key={ln.key} className={`flex justify-between gap-3 ${ln.isTotal ? 'border-t border-primary/20 pt-1 mt-1' : ''}`}>
+                <span className={ln.isTotal ? 'font-medium text-foreground' : 'text-muted-foreground'}>
+                  {ln.isTotal ? `${ln.label} (Toplam)` : ln.label}
+                </span>
                 <span className={`font-semibold ${valueColor}`}>
-                  <Secret>{fmt(groupTotals[g])}</Secret> {groupMeta[g]?.symbol}
+                  <Secret>{fmt(ln.value)}</Secret> {ln.symbol}
                 </span>
               </div>
             ))}
