@@ -259,8 +259,8 @@ export function SpendingCalendar({
             <div className="text-muted-foreground text-xs">
               {summaryLabel}{r.lo !== r.hi ? ` · ${r.hi - r.lo + 1} gün` : ''} · {mode === 'gider' ? 'gider' : 'gelir'}
             </div>
-            {summaryLines.map(ln => (
-              <div key={ln.key} className={`flex justify-between gap-3 ${ln.emphasize ? 'border-t border-primary/20 pt-1 mt-1' : ''}`}>
+            {summaryLines.map((ln, i) => (
+              <div key={ln.key} className={`flex justify-between gap-3 ${ln.emphasize && i > 0 ? 'border-t border-primary/20 pt-1 mt-1' : ''}`}>
                 <span className={ln.emphasize ? 'font-medium text-foreground' : 'text-muted-foreground'}>
                   {ln.label}
                 </span>
