@@ -1545,6 +1545,24 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                 .map(e => ({ ...e, isPaid: false }));
         }
 
+        // Ev Kirası ve Aidat HEP TAŞINIR: yeni ayın tutarı = o ay için plan (futurePlan.rentDues) varsa o;
+        // yoksa eski liste-üstü override (>0); o da yoksa önceki ayın kira/aidatı. Projeksiyondaki
+        // runningRentDues ile AYNI sonuç → "projeksiyonda gördüğün = ay gelince aldığın". isPaid taşınmaz.
+        const prevRentDues = (prev.fixedExpenses.find(e => e.title === RENT_AND_DUES_TITLE)?.amount) || 0;
+        let carriedRentDues = prevRentDues;
+        if (futurePlan.rentDues !== undefined) {
+            carriedRentDues = futurePlan.rentDues;
+        } else {
+            const storedRD = (futurePlan.fixedExpenses || []).find(e => e.title === RENT_AND_DUES_TITLE);
+            if (storedRD && storedRD.amount > 0) carriedRentDues = storedRD.amount;
+        }
+        const ffRdIdx = nextFixedExpenses.findIndex(e => e.title === RENT_AND_DUES_TITLE);
+        if (ffRdIdx !== -1) {
+            nextFixedExpenses[ffRdIdx] = { ...nextFixedExpenses[ffRdIdx], amount: carriedRentDues, isPaid: false };
+        } else {
+            nextFixedExpenses.unshift({ id: generateId(), title: RENT_AND_DUES_TITLE, amount: carriedRentDues, isPaid: false });
+        }
+
         // 3. Self-healing: Inject any missing bills into nextFixedExpenses
         (prev.fixedExpenses || []).forEach(e => {
             if (e.isBill) {
@@ -1859,6 +1877,9 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     // YK geliri hep maastir -> tasir.
     let runningIncome = realState.income;
     let runningYk = realState.ykIncome;
+    // Ev Kirası ve Aidat: YK gibi HEP TAŞINIR. Bu ayın (realState) tutarından başla; gelecek bir ayda
+    // yeni değer girilirse tabanı günceller ve sonraki aylara sürer. Bkz. runningRentDues kullanımı.
+    let runningRentDues = (realState.fixedExpenses.find(e => e.title === RENT_AND_DUES_TITLE)?.amount) || 0;
 
     while (iterMonth <= viewDate) {
         const isTarget = iterMonth === viewDate;
@@ -1896,6 +1917,23 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                     isPaid: false
                 }
              ];
+        }
+
+        // Ev Kirası ve Aidat: YEMEK KARTI GİBİ HEP TAŞINIR. Tutarı listedeki (bayat olabilecek) değerden
+        // değil, "yürüyen taban"dan (runningRentDues) yazılır. O ay için yeni değer varsa
+        // (futureData[m].rentDues) tabanı güncelle ve ileriye sür; yoksa eski liste-üstü override'ı (>0)
+        // geriye dönük taban kabul et (bu özellik öncesi kaydedilmiş aylar için). amount 0 tabanı EZMEZ.
+        if (future.rentDues !== undefined) {
+            runningRentDues = future.rentDues;
+        } else if (future.fixedExpenses) {
+            const storedRD = future.fixedExpenses.find(e => e.title === RENT_AND_DUES_TITLE);
+            if (storedRD && storedRD.amount > 0) runningRentDues = storedRD.amount;
+        }
+        const rdIdx = monthFixedExpenses.findIndex(e => e.title === RENT_AND_DUES_TITLE);
+        if (rdIdx !== -1) {
+            monthFixedExpenses[rdIdx] = { ...monthFixedExpenses[rdIdx], amount: runningRentDues };
+        } else {
+            monthFixedExpenses.unshift({ id: `proj-rent-${iterMonth}`, title: RENT_AND_DUES_TITLE, amount: runningRentDues, isPaid: false });
         }
 
         // Nakit harclik: o ay icin belirlenmisse turetilmis kalemi ekle.
@@ -3015,6 +3053,10 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                 return prev;
             }
 
+            // Ev Kirası ve Aidat düzenlendiyse "yürüyen taban"ı (rentDues) yaz; HEP İLERİYE TAŞINIR.
+            // (Projeksiyon bu scalar'ı taban kabul edip bu aydan itibaren sonraki aylara sürer.)
+            const editedRentDues = newList[index].title === RENT_AND_DUES_TITLE ? { rentDues: newList[index].amount } : {};
+
             const updatedCCDebts = syncCCDebtsForList(newList, future.ccDebts || []);
             return {
                 ...prev,
@@ -3023,7 +3065,8 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                     [viewDate]: {
                         ...future,
                         fixedExpenses: newList,
-                        ccDebts: updatedCCDebts
+                        ccDebts: updatedCCDebts,
+                        ...editedRentDues
                     }
                 }
             };

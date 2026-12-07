@@ -169,6 +169,12 @@ export interface FutureMonthData {
   ccDebtAdjustment?: number;
   // For specific installment overrides (id -> amount)
   installmentOverrides?: Record<string, number>;
+  /**
+   * Ev Kirası ve Aidat (RENT_AND_DUES) o ay için belirlenen tutar. YK/yemek kartı gibi HEP İLERİYE
+   * TAŞINIR: projeksiyon ve gerçek devir bu değeri "yürüyen taban" yapar, sen değiştirene kadar
+   * sonraki aylara sürer. Tanımsız => önceki ayın kira/aidat tutarı taşınır.
+   */
+  rentDues?: number;
   // For manually added CC Debts in future
   ccDebts?: CCDebt[];
   assetBudgets?: Record<string, { income: number; rollover: number }>;
