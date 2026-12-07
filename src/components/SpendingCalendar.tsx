@@ -157,16 +157,20 @@ export function SpendingCalendar({
   const summaryAssets = Object.keys(assetTotals)
     .filter(a => assetTotals[a] > 0)
     .sort((a, b) => metaOf(a).order - metaOf(b).order);
-  const summaryLines: { key: string; label: string; value: number; symbol: string; isTotal: boolean }[] = [];
+  // emphasize = KATEGORİ satırı (kalın + üst çizgi): tek-varlıklı grup (ör. Yemek Kartı, döviz, altın)
+  // VE çok-varlıklı grubun TOPLAM satırı aynı kategori sayılır -> aynı vurgu. Çok-varlıklı grubun
+  // üye satırları (Nakit, Kredi Kartı) ALT-KALEM -> sönük. '(Toplam)' eki yalnız gerçek toplam satırında.
+  const summaryLines: { key: string; label: string; value: number; symbol: string; emphasize: boolean }[] = [];
   summaryAssets.forEach((asset, idx) => {
     const mm = metaOf(asset);
-    summaryLines.push({ key: asset, label: mm.label, value: assetTotals[asset], symbol: mm.symbol, isTotal: false });
     const g = mm.summaryGroup;
     const inGroup = summaryAssets.filter(a => metaOf(a).summaryGroup === g);
+    const standalone = inGroup.length < 2;
+    summaryLines.push({ key: asset, label: mm.label, value: assetTotals[asset], symbol: mm.symbol, emphasize: standalone });
     const isLastOfGroup = idx === summaryAssets.length - 1 || metaOf(summaryAssets[idx + 1]).summaryGroup !== g;
     if (isLastOfGroup && inGroup.length >= 2) {
       const total = inGroup.reduce((s, a) => s + assetTotals[a], 0);
-      summaryLines.push({ key: `${g}-total`, label: groupMeta[g]?.label || g, value: total, symbol: groupMeta[g]?.symbol || mm.symbol, isTotal: true });
+      summaryLines.push({ key: `${g}-total`, label: `${groupMeta[g]?.label || g} (Toplam)`, value: total, symbol: groupMeta[g]?.symbol || mm.symbol, emphasize: true });
     }
   });
   const summaryLabel = r
@@ -256,9 +260,9 @@ export function SpendingCalendar({
               {summaryLabel}{r.lo !== r.hi ? ` · ${r.hi - r.lo + 1} gün` : ''} · {mode === 'gider' ? 'gider' : 'gelir'}
             </div>
             {summaryLines.map(ln => (
-              <div key={ln.key} className={`flex justify-between gap-3 ${ln.isTotal ? 'border-t border-primary/20 pt-1 mt-1' : ''}`}>
-                <span className={ln.isTotal ? 'font-medium text-foreground' : 'text-muted-foreground'}>
-                  {ln.isTotal ? `${ln.label} (Toplam)` : ln.label}
+              <div key={ln.key} className={`flex justify-between gap-3 ${ln.emphasize ? 'border-t border-primary/20 pt-1 mt-1' : ''}`}>
+                <span className={ln.emphasize ? 'font-medium text-foreground' : 'text-muted-foreground'}>
+                  {ln.label}
                 </span>
                 <span className={`font-semibold ${valueColor}`}>
                   <Secret>{fmt(ln.value)}</Secret> {ln.symbol}
