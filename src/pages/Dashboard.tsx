@@ -17,7 +17,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Sector } from 'recha
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { SpendingCalendar } from '../components/SpendingCalendar';
 import type { CalendarItem, AssetMeta } from '../components/SpendingCalendar';
-import { getAssetFullTitle, getAssetUnitLabel, isExchangeDaily } from '../lib/search';
+import { getAssetUnitLabel, isExchangeDaily } from '../lib/search';
 
 const isGoldType = (type: string) => {
   const lower = type.toLowerCase();
