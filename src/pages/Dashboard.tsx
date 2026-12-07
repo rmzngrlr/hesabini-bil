@@ -723,7 +723,7 @@ export default function Dashboard() {
   ];
   const calendarAssetMeta: Record<string, AssetMeta> = (() => {
     const m: Record<string, AssetMeta> = {
-      NAKIT: { label: 'Nakit', symbol: '₺', isGold: false, summaryGroup: 'TL', code: '₺', order: 0 },
+      NAKIT: { label: 'Nakit', symbol: '₺', isGold: false, summaryGroup: 'TL', code: 'TL', order: 0 },
       KK: { label: 'Kredi Kartı', symbol: '₺', isGold: false, summaryGroup: 'TL', code: 'KK', order: 1 },
       YK: { label: 'Yemek Kartı', symbol: '₺', isGold: false, summaryGroup: 'YK', code: 'YK', order: 2 },
     };
