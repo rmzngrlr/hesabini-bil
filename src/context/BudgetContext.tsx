@@ -1635,6 +1635,11 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           ccDebts: nextMonthDebts,
           dailyExpenses: [],
           fixedExpenses: nextFixedExpenses,
+          // Ek gelir (CustomIncome) AYA OZELDIR, devrolmaz. Projeksiyon (computeDerivedState)
+          // gelecek ayi 'future.customIncomes || []' sayar; canli devir de AYNISINI yapmali:
+          // onceki ayin ek gelirlerini '...prev' ile tasima, o ay icin planlanmis olani (varsa) al.
+          // Aksi halde "projeksiyonda yok ama ay gelince beliriyor" tutarsizligi olurdu.
+          customIncomes: futurePlan.customIncomes || [],
           rollover: remainingCash > 0 ? remainingCash : 0,
           ykRollover: remainingYk > 0 ? remainingYk : 0,
           // Varlik/doviz bitis bakiyesini de sonraki aya tasi (TL/YK ile ayni; Dolar kaybi bug'i).
