@@ -2,31 +2,41 @@ import { useMemo, useState, useEffect } from 'react';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { Secret } from './Secret';
 
-export interface CalendarEntry {
-  date: string; // 'YYYY-MM-DD'
+/** Takvime giren tek bir hareket. amount işareti yönü verir (<0 gider, >0 gelir). */
+export interface CalendarItem {
+  date: string;   // 'YYYY-MM-DD'
   amount: number;
+  asset: string;  // varlık anahtarı: 'NAKIT' | 'KK' | 'YK' | 'Dolar' | 'Gram' ...
+}
+
+/** Her varlık anahtarı için görüntü meta'sı (çağıran sayfa doldurur). */
+export interface AssetMeta {
+  label: string;        // özet satırı için tam ad (ör. 'Yemek Kartı')
+  symbol: string;       // birim sembolü (₺, $, Gram)
+  isGold: boolean;      // (bilgi amaçlı)
+  summaryGroup: string; // ÖZET birleştirme grubu: 'TL' => NAKIT + KK aynı ₺ satırında toplanır
+  code: string;         // GÜN HÜCRESİNDE kısa ayırt edici kod ('₺','KK','YK','$','Gram'...)
+  order: number;        // gösterim sırası
 }
 
 /**
- * İşlemler ve Kredi Kartı Borcu sayfalarındaki günlük liste yerine (tarih barına çift
- * tıklayınca) gösterilen takvim görünümü. Ay = viewDate (bar ile değişir). Haftalar
- * PAZARTESİ başlar; hafta sonu (Cmt/Paz) yalnız tarih rengi farklıdır. Her günün altında
- * seçili varlığın o günkü değeri, seçilen moda göre: 'Gider' (yalnız çıkışlar) veya
- * 'Gelir' (yalnız girişler). Tutarın yanında birim sembolü (₺/$/Gram) gösterilir. Tek gün
- * ya da aralık seçilir; altta "tarih: toplam + cins" özeti çıkar. Girdiler (entries)
- * çağıran sayfadan gelir; hangi varlık/bağlam olduğunu sayfa belirler (symbol/label).
- * Listeye dönüş: tarih barına yeniden çift tıklama (bu görünüm ile liste arasında toggle).
+ * Bilanço sayfasındaki tarih barının takvim ikonuna TEK tıklayınca açılan çok-varlıklı
+ * harcama takvimi. Ay = viewDate (bar ile değişir). Haftalar PAZARTESİ başlar.
+ *
+ * - GÜN HÜCRESİ: o gün hareketi olan HER varlık AYRI mini-satır (kodu + tutarı), modun yönünde.
+ * - GÜN/ARALIK SEÇİNCE ÖZET: summaryGroup'a göre toplanır -> 'TL' grubu (Nakit + Kredi Kartı)
+ *   tek ₺ satırı; diğer her varlık (YK, $, €, Gram...) kendi satırı, kendi sembolüyle.
+ * - Ay dışı tarihli kayıtlar gride yanlış güne düşmesin diye AYRI sayılır; altta dipnotla belirtilir.
+ * - Değer gizleme (Secret) korunur; ay değişince seçim sıfırlanır.
  */
 export function SpendingCalendar({
   viewDate,
-  entries,
-  symbol,
-  label,
+  items,
+  assetMeta,
 }: {
   viewDate: string;
-  entries: CalendarEntry[];
-  symbol: string;
-  label: string;
+  items: CalendarItem[];
+  assetMeta: Record<string, AssetMeta>;
 }) {
   const [mode, setMode] = useState<'gider' | 'gelir'>('gider');
   const [start, setStart] = useState<number | null>(null);
@@ -37,35 +47,44 @@ export function SpendingCalendar({
   // Ay değişince (bar ‹ ›) seçim geçersiz kalmasın diye sıfırla (ör. 31 → 30 günlük ay).
   useEffect(() => { setStart(null); setEnd(null); }, [viewDate]);
 
-  // Görüntülenen AYIN günlerine göre topla: gider = çıkışlar (mutlak), gelir = girişler.
-  // Ay dışı / eksik tarihli kayıtlar (ör. KK kesim günü nedeniyle önceki aya tarihli ama bu
-  // ekstrede olan) gride yanlış güne düşmesin diye AYRI sayılır; sessizce düşmesin diye altta
-  // dipnotla belirtilir. Böylece hücre toplamları doğru, hiçbir kayıt gizlenmez.
-  const { perDay, otherExpense, otherIncome } = useMemo(() => {
-    const m: Record<number, { expense: number; income: number }> = {};
-    let oExpense = 0, oIncome = 0;
-    entries.forEach(e => {
-      const inMonth = !!e.date && e.date.length >= 7 && e.date.slice(0, 7) === viewDate;
+  const metaOf = (asset: string): AssetMeta =>
+    assetMeta[asset] || { label: asset, symbol: '', isGold: false, summaryGroup: asset, code: asset, order: 99 };
+
+  // Gün × varlık toplamı + ay dışı (grup bazında).
+  const { perDay, otherByGroup } = useMemo(() => {
+    const pd: Record<number, Record<string, { expense: number; income: number }>> = {};
+    const other: Record<string, { expense: number; income: number }> = {};
+    items.forEach(it => {
+      const inMonth = !!it.date && it.date.length >= 7 && it.date.slice(0, 7) === viewDate;
       if (inMonth) {
-        const day = Number(e.date.slice(8, 10));
+        const day = Number(it.date.slice(8, 10));
         if (!Number.isFinite(day)) return;
-        if (!m[day]) m[day] = { expense: 0, income: 0 };
-        if (e.amount < 0) m[day].expense += -e.amount;
-        else if (e.amount > 0) m[day].income += e.amount;
-      } else if (e.date) {
-        if (e.amount < 0) oExpense += -e.amount;
-        else if (e.amount > 0) oIncome += e.amount;
+        if (!pd[day]) pd[day] = {};
+        if (!pd[day][it.asset]) pd[day][it.asset] = { expense: 0, income: 0 };
+        if (it.amount < 0) pd[day][it.asset].expense += -it.amount;
+        else if (it.amount > 0) pd[day][it.asset].income += it.amount;
+      } else if (it.date) {
+        const g = (assetMeta[it.asset]?.summaryGroup) || it.asset;
+        if (!other[g]) other[g] = { expense: 0, income: 0 };
+        if (it.amount < 0) other[g].expense += -it.amount;
+        else if (it.amount > 0) other[g].income += it.amount;
       }
     });
-    return { perDay: m, otherExpense: oExpense, otherIncome: oIncome };
-  }, [entries, viewDate]);
+    return { perDay: pd, otherByGroup: other };
+  }, [items, viewDate, assetMeta]);
 
-  const valOf = (day: number) => {
-    const d = perDay[day];
-    if (!d) return 0;
-    return mode === 'gider' ? d.expense : d.income;
-  };
-  const otherTotal = mode === 'gider' ? otherExpense : otherIncome;
+  // Grup meta'sı (özet satırları): grup -> { label, symbol, order }. Grupta >1 varlık varsa
+  // etiketler ' + ' ile birleşir (ör. 'Nakit + Kredi Kartı'); sembol ilk varlıktan.
+  const groupMeta = useMemo(() => {
+    const g: Record<string, { label: string; symbol: string; order: number; labels: string[] }> = {};
+    Object.values(assetMeta).forEach(m => {
+      if (!g[m.summaryGroup]) g[m.summaryGroup] = { label: '', symbol: m.symbol, order: m.order, labels: [] };
+      if (!g[m.summaryGroup].labels.includes(m.label)) g[m.summaryGroup].labels.push(m.label);
+      if (m.order < g[m.summaryGroup].order) { g[m.summaryGroup].order = m.order; g[m.summaryGroup].symbol = m.symbol; }
+    });
+    Object.values(g).forEach(gg => { gg.label = gg.labels.join(' + '); });
+    return g;
+  }, [assetMeta]);
 
   const daysInMonth = new Date(year, month, 0).getDate();
   const firstCol = (new Date(year, month - 1, 1).getDay() + 6) % 7; // Pazartesi = 0
@@ -99,18 +118,47 @@ export function SpendingCalendar({
   const monthName = new Date(year, month - 1, 1).toLocaleDateString('tr-TR', { month: 'long' });
   const valueColor = mode === 'gider' ? 'text-red-500' : 'text-green-500';
 
+  // Bir günün, modun yönünde değeri olan varlıkları (sıralı) döndür.
+  const dayAssets = (day: number) => {
+    const dd = perDay[day];
+    if (!dd) return [] as { asset: string; val: number; meta: AssetMeta }[];
+    return Object.keys(dd)
+      .map(asset => ({ asset, val: mode === 'gider' ? dd[asset].expense : dd[asset].income, meta: metaOf(asset) }))
+      .filter(x => x.val > 0)
+      .sort((a, b) => a.meta.order - b.meta.order);
+  };
+
   const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
   const cells: number[] = [];
   for (let i = 0; i < firstCol; i++) cells.push(0);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(0);
 
+  // Seçili aralık özeti: grup bazında topla.
   const r = selRange();
-  let summaryTotal = 0;
-  if (r) for (let d = r.lo; d <= r.hi; d++) summaryTotal += valOf(d);
+  const groupTotals: Record<string, number> = {};
+  if (r) {
+    for (let d = r.lo; d <= r.hi; d++) {
+      const dd = perDay[d];
+      if (!dd) continue;
+      Object.keys(dd).forEach(asset => {
+        const g = metaOf(asset).summaryGroup;
+        groupTotals[g] = (groupTotals[g] || 0) + (mode === 'gider' ? dd[asset].expense : dd[asset].income);
+      });
+    }
+  }
+  const summaryGroups = Object.keys(groupTotals)
+    .filter(g => groupTotals[g] > 0)
+    .sort((a, b) => (groupMeta[a]?.order ?? 99) - (groupMeta[b]?.order ?? 99));
   const summaryLabel = r
     ? (r.lo === r.hi ? `${r.lo} ${monthName} ${year}` : `${r.lo}–${r.hi} ${monthName} ${year}`)
     : '';
+
+  // Ay dışı dipnot satırları.
+  const otherLines = Object.keys(otherByGroup)
+    .map(g => ({ g, val: mode === 'gider' ? otherByGroup[g].expense : otherByGroup[g].income }))
+    .filter(x => x.val > 0)
+    .sort((a, b) => (groupMeta[a.g]?.order ?? 99) - (groupMeta[b.g]?.order ?? 99));
 
   const modeBtn = (m: 'gider' | 'gelir', text: string, Icon: typeof ArrowDownRight) => (
     <button
@@ -143,7 +191,7 @@ export function SpendingCalendar({
         {cells.map((day, idx) => {
           if (day === 0) return <div key={`e${idx}`} />;
           const sel = inSel(day);
-          const v = valOf(day);
+          const assets = dayAssets(day);
           const weekend = isWeekend(day);
           return (
             <button
@@ -165,9 +213,13 @@ export function SpendingCalendar({
               }`}>
                 {day}
               </span>
-              {v > 0 ? (
-                <span className={`text-[10px] leading-tight text-center ${sel === 2 ? '' : valueColor}`}>
-                  <Secret>{fmt(v)}</Secret> {symbol}
+              {assets.length > 0 ? (
+                <span className="flex flex-col items-center gap-0.5 w-full">
+                  {assets.map(a => (
+                    <span key={a.asset} className={`text-[9px] leading-tight text-center ${sel === 2 ? '' : valueColor}`}>
+                      {a.meta.code} <Secret>{fmt(a.val)}</Secret>
+                    </span>
+                  ))}
                 </span>
               ) : (
                 <span className="text-[11px] text-muted-foreground leading-none">·</span>
@@ -178,26 +230,36 @@ export function SpendingCalendar({
       </div>
 
       <div className="rounded-xl bg-primary/10 border border-primary/25 px-4 py-3 min-h-[48px] flex items-center">
-        {r ? (
-          <div className="text-sm">
-            <span className="text-muted-foreground">{summaryLabel}: </span>
-            <span className={`font-semibold ${valueColor}`}>
-              <Secret>{fmt(summaryTotal)}</Secret> {symbol}
-            </span>
-            <span className="text-muted-foreground text-xs">
-              {' · '}{label}{' · '}{mode === 'gider' ? 'gider' : 'gelir'}
-              {r.lo !== r.hi ? ` · ${r.hi - r.lo + 1} gün` : ''}
-            </span>
+        {r && summaryGroups.length > 0 ? (
+          <div className="text-sm space-y-1 w-full">
+            <div className="text-muted-foreground text-xs">
+              {summaryLabel}{r.lo !== r.hi ? ` · ${r.hi - r.lo + 1} gün` : ''} · {mode === 'gider' ? 'gider' : 'gelir'}
+            </div>
+            {summaryGroups.map(g => (
+              <div key={g} className="flex justify-between gap-3">
+                <span className="text-muted-foreground">{groupMeta[g]?.label || g}</span>
+                <span className={`font-semibold ${valueColor}`}>
+                  <Secret>{fmt(groupTotals[g])}</Secret> {groupMeta[g]?.symbol}
+                </span>
+              </div>
+            ))}
           </div>
+        ) : r ? (
+          <span className="text-sm text-muted-foreground">Seçili aralıkta {mode === 'gider' ? 'gider' : 'gelir'} hareketi yok.</span>
         ) : (
           <span className="text-sm text-muted-foreground">Bir gün ya da aralık seçin.</span>
         )}
       </div>
 
-      {otherTotal > 0 && (
+      {otherLines.length > 0 && (
         <div className="text-xs text-muted-foreground text-center">
-          Bu ayın dışında tarihli {mode === 'gider' ? 'gider' : 'gelir'} işlemleri listede var
-          (takvimde gösterilmez): <Secret>{fmt(otherTotal)}</Secret> {symbol}
+          Bu ayın dışında tarihli {mode === 'gider' ? 'gider' : 'gelir'} işlemleri (takvimde gösterilmez):{' '}
+          {otherLines.map((o, i) => (
+            <span key={o.g}>
+              {i > 0 ? ' · ' : ''}
+              <Secret>{fmt(o.val)}</Secret> {groupMeta[o.g]?.symbol}
+            </span>
+          ))}
         </div>
       )}
     </div>

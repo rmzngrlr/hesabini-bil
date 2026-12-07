@@ -9,10 +9,10 @@ const formatMonth = (dateStr: string) => {
 /**
  * Bilanço'daki ay değiştirme barının ortak sürümü. Tüm sayfalarda aynı görünüm/konum.
  * viewDate + earliestAllowedMonth + setViewDate context'ten okunur (tek kaynak).
- * onDoubleClick verilirse (yalnız İşlemler + Kredi Kartı Borcu sayfaları) tarih kısmına
- * çift tıklama onu tetikler (takvim görünümünü açar/kapatır); ‹ › oklarını etkilemez.
+ * onCalendarClick verilirse (yalnız Bilanço) soldaki takvim ikonu TIKLANABİLİR buton olur;
+ * TEK tık harcama takvimini açar/kapatır. Verilmezse ikon dekoratiftir.
  */
-export function MonthNavigator({ onDoubleClick }: { onDoubleClick?: () => void } = {}) {
+export function MonthNavigator({ onCalendarClick }: { onCalendarClick?: () => void } = {}) {
   const { viewDate, setViewDate, earliestAllowedMonth } = useBudget();
 
   const changeMonth = (delta: number) => {
@@ -33,13 +33,21 @@ export function MonthNavigator({ onDoubleClick }: { onDoubleClick?: () => void }
         <ChevronLeft size={20} />
       </button>
 
-      <div
-        className={`flex flex-col items-center ${onDoubleClick ? 'cursor-pointer select-none' : ''}`}
-        onDoubleClick={onDoubleClick}
-        title={onDoubleClick ? 'Takvim görünümü için çift tıklayın' : undefined}
-      >
+      <div className="flex flex-col items-center">
         <div className="flex items-center gap-2 font-medium text-lg">
-          <Calendar size={18} className="text-primary" />
+          {onCalendarClick ? (
+            <button
+              type="button"
+              onClick={onCalendarClick}
+              className="p-1 -m-1 rounded-lg hover:bg-secondary transition-colors text-primary"
+              title="Harcama takvimi"
+              aria-label="Harcama takvimi"
+            >
+              <Calendar size={18} />
+            </button>
+          ) : (
+            <Calendar size={18} className="text-primary" />
+          )}
           <span className="capitalize w-32 text-center">{formatMonth(viewDate)}</span>
         </div>
       </div>

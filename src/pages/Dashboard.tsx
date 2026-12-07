@@ -15,6 +15,9 @@ import { isDebtPending, ccSettleDate } from '../lib/utils';
 import { Card } from '../components/ui/Card';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Sector } from 'recharts';
 import { ProgressBar } from '../components/ui/ProgressBar';
+import { SpendingCalendar } from '../components/SpendingCalendar';
+import type { CalendarItem, AssetMeta } from '../components/SpendingCalendar';
+import { getAssetFullTitle, getAssetUnitLabel, isExchangeDaily } from '../lib/search';
 
 const isGoldType = (type: string) => {
   const lower = type.toLowerCase();
@@ -224,6 +227,7 @@ function InfoTooltip({ children, content, triggerClassName = '' }: {
 export default function Dashboard() {
   const { state, nextMonthState, viewDate, showMealCard, vaultRecords, activeCurrencies, todayStr, allVaultRecords, acceptVaultRecord, rejectVaultRecord } = useBudget();
   const navigate = useNavigate();
+  const [showCalendar, setShowCalendar] = useState(false);
 
   // Altin emanetleri (yalniz gorunum icin tam liste 'allVaultRecords'tan): bana gelen bekleyenler
   // (kabul/ret) ve benim baskasina emanet ettiklerim (durum). Sayilan toplamlar 'vaultRecords'ta.
@@ -706,6 +710,38 @@ export default function Dashboard() {
     </Card>
   );
 
+  // --- Harcama Takvimi verisi (Bilanço): Nakit + KK + YK + aktif para/altın; exchange HARİÇ (A).
+  // Gün hücresinde her varlık ayrı; seçince özet 'TL' grubunda Nakit+KK birleşir, diğerleri ayrı.
+  const calendarItems: CalendarItem[] = [
+    ...state.dailyExpenses
+      .filter(e => !isExchangeDaily(e))
+      .filter(e => showMealCard || e.type !== 'YK')
+      .map(e => ({ date: e.date, amount: e.amount, asset: e.type || 'NAKIT' })),
+    ...state.ccDebts
+      .filter(d => !!d.date)
+      .map(d => ({ date: d.date as string, amount: d.amount, asset: 'KK' })),
+  ];
+  const calendarAssetMeta: Record<string, AssetMeta> = (() => {
+    const m: Record<string, AssetMeta> = {
+      NAKIT: { label: 'Nakit', symbol: '₺', isGold: false, summaryGroup: 'TL', code: '₺', order: 0 },
+      KK: { label: 'Kredi Kartı', symbol: '₺', isGold: false, summaryGroup: 'TL', code: 'KK', order: 1 },
+      YK: { label: 'Yemek Kartı', symbol: '₺', isGold: false, summaryGroup: 'YK', code: 'YK', order: 2 },
+    };
+    let ord = 3;
+    calendarItems.forEach(it => {
+      if (m[it.asset]) return;
+      m[it.asset] = {
+        label: getAssetFullTitle(it.asset),
+        symbol: getAssetUnitLabel(it.asset),
+        isGold: isGoldType(it.asset),
+        summaryGroup: it.asset,
+        code: getAssetUnitLabel(it.asset),
+        order: ord++,
+      };
+    });
+    return m;
+  })();
+
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-4">
@@ -722,7 +758,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <MonthNavigator />
+        <MonthNavigator onCalendarClick={() => setShowCalendar(v => !v)} />
 
         {isFuture && (
             <div className="bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs px-3 py-2 rounded-md border border-blue-500/20 text-center">
@@ -731,6 +767,10 @@ export default function Dashboard() {
         )}
       </header>
 
+      {showCalendar ? (
+        <SpendingCalendar viewDate={viewDate} items={calendarItems} assetMeta={calendarAssetMeta} />
+      ) : (
+      <>
       {/* Top Summary Cards */}
       <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
         {isCurrentMonth ? (
@@ -1019,6 +1059,8 @@ export default function Dashboard() {
             </div>
         )}
       </Card>
+      </>
+      )}
     </div>
   );
 }

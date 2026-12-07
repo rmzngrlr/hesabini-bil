@@ -14,7 +14,6 @@ import { SearchTrigger } from '../components/SearchTrigger';
 import { PrivacyTrigger } from '../components/PrivacyTrigger';
 import { Secret } from '../components/Secret';
 import { SuggestInput } from '../components/SuggestInput';
-import { SpendingCalendar } from '../components/SpendingCalendar';
 import { useSelectMode } from '../hooks/useSelectMode';
 import { SelectionBar } from '../components/SelectionBar';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -523,7 +522,6 @@ export default function DailyExpenses() {
   // Baska sekme/para birimine ya da baska aya gecince secim modundan cik.
   useEffect(() => { sel.exit(); }, [activeSubTab, activeTab, viewDate, sel.exit]);
   // Tarih barina cift tiklama gunluk liste yerine takvim gorunumunu acar/kapatir (bu sayfaya ozel).
-  const [showCalendar, setShowCalendar] = useState(false);
   // "Yeni İşlem Ekle" formu acilir-kapanir (cihaz-bazli tercih; VARSAYILAN KAPALI; duzenlerken zorla acik).
   const [addFormOpen, setAddFormOpen] = useState<boolean>(() => {
     try { return localStorage.getItem('daily_addform_open') === 'true'; } catch { return false; }
@@ -1746,7 +1744,7 @@ export default function DailyExpenses() {
           <SearchTrigger className="hidden md:flex ml-auto" />
           <PrivacyTrigger className="hidden md:flex" />
         </div>
-        <MonthNavigator onDoubleClick={activeSubTab !== 'BILLS' ? () => setShowCalendar(v => !v) : undefined} />
+        <MonthNavigator />
       </header>
       
       {isFuture && (
@@ -2560,14 +2558,7 @@ export default function DailyExpenses() {
             </div>
           )}
 
-          {!planningEmpty && (showCalendar ? (
-            <SpendingCalendar
-              viewDate={viewDate}
-              entries={filteredExpenses.map(e => ({ date: e.date, amount: e.amount }))}
-              symbol={getAssetUnitLabel(activeTab)}
-              label={getAssetFullTitle(activeTab)}
-            />
-          ) : (
+          {!planningEmpty && (
           <div className="space-y-6">
             {sortedDates.map((date) => {
               const dailyTotal = groupedExpenses[date].reduce((sum, item) => sum + item.amount, 0);
@@ -2639,7 +2630,7 @@ export default function DailyExpenses() {
               </div>
             )}
           </div>
-          ))}
+          )}
         </>
       )}
 

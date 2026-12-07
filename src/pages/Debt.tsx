@@ -11,7 +11,6 @@ import { PrivacyTrigger } from '../components/PrivacyTrigger';
 import { Secret } from '../components/Secret';
 import { SuggestInput } from '../components/SuggestInput';
 import { MonthNavigator } from '../components/MonthNavigator';
-import { SpendingCalendar } from '../components/SpendingCalendar';
 import { useSelectMode } from '../hooks/useSelectMode';
 import { SelectionBar } from '../components/SelectionBar';
 import { format } from 'date-fns';
@@ -470,7 +469,6 @@ export default function Debt() {
 
   const isFuture = viewDate > getLocalMonth();
   // Tarih barina cift tiklama gunluk ekstre listesi yerine takvim gorunumunu acar/kapatir.
-  const [showCalendar, setShowCalendar] = useState(false);
   // "İşlem Ekle" formu acilir-kapanir (cihaz-bazli tercih; VARSAYILAN KAPALI; duzenlerken zorla acik).
   const [addFormOpen, setAddFormOpen] = useState<boolean>(() => {
     try { return localStorage.getItem('debt_addform_open') === 'true'; } catch { return false; }
@@ -490,7 +488,7 @@ export default function Debt() {
           <SearchTrigger className="hidden md:flex ml-auto" />
           <PrivacyTrigger className="hidden md:flex" />
         </div>
-        <MonthNavigator onDoubleClick={() => setShowCalendar(v => !v)} />
+        <MonthNavigator />
       </header>
 
       {multiCard && (
@@ -976,14 +974,6 @@ export default function Debt() {
           )}
         </div>
 
-        {showCalendar ? (
-          <SpendingCalendar
-            viewDate={viewDate}
-            entries={visibleDebts.map(d => ({ date: d.date || '', amount: d.amount }))}
-            symbol="₺"
-            label="Kredi Kartı"
-          />
-        ) : (
         <>
         {sortedDates.map((date) => {
           const dailyTotal = groupedDebts.groups[date].reduce((sum, item) => sum + item.amount, 0);
@@ -1132,7 +1122,6 @@ export default function Debt() {
           </div>
         )}
         </>
-        )}
       </div>
       )}
 

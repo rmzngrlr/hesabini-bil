@@ -78,6 +78,45 @@ export function getAssetFullTitle(name: string): string {
   return mapping[lower] || fallback;
 }
 
+/** Varlık birim sembolü (₺ / $ / € / Gram ...). DailyExpenses.getAssetUnitLabel ile aynı mantık. */
+export function getAssetUnitLabel(name: string): string {
+  const lower = String(name ?? '').trim().toLowerCase();
+
+  if (lower === 'nakit' || lower === 'tl') return '₺';
+  if (lower === 'yk') return '₺';
+
+  const mapping: Record<string, string> = {
+    'dolar': '$', 'usd': '$', 'cad': 'C$', 'aud': 'A$',
+    'euro': '€', 'eur': '€',
+    'gbp': '£', 'sterlin': '£',
+    'sar': '﷼', 'riyali': '﷼', 'riyal': '﷼', 'qar': '﷼',
+    'syp': 'ل.س', 'suriye lirası': 'ل.س',
+    'lbp': 'L£', 'lübnan lirası': 'L£',
+    'uzs': "so'm", 'özbekistan somu': "so'm",
+    'irr': '﷼', 'iran riyali': '﷼',
+    'bam': 'KM',
+    'chf': '₣', 'frank': '₣',
+    'rub': '₽', 'ruble': '₽',
+    'jpy': '¥', 'yen': '¥', 'cny': '¥', 'yuan': '¥',
+    'aed': 'د.إ', 'dirhem': 'د.إ',
+    'kwd': 'د.k', 'dinar': 'د.k', 'iqd': 'د.ع',
+    'sek': 'kr', 'nok': 'kr', 'dkk': 'kr',
+    'azn': '₼', 'manat': '₼',
+    'uah': '₴',
+    'inr': '₹',
+    'egp': 'E£',
+    'krw': '₩',
+    'gram': 'Gram', 'çeyrek': 'Çeyrek', 'yarım': 'Yarım', 'tam': 'Tam', 'ata': 'Ata', 'lira': 'Lira',
+  };
+
+  if (mapping[lower]) return mapping[lower];
+
+  if (name.length >= 3 && name.length <= 4 && name === name.toUpperCase()) {
+    return name.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+  }
+  return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+}
+
 /**
  * Turkce-duyarli KUCUK HARF (aksan KORUNUR). 'İ'->'i', 'I'->'ı' dogru islenir; buyuk/kucuk
  * ayrimi kalkar ama 'ü/ö/ç/ş/ğ/ı' harfleri esitlenmez. Boylece 'Su' ile 'Süt' AYRILIR
@@ -97,7 +136,7 @@ const EXCHANGE_TAKAS = /\(Takas\)/;
 const EXCHANGE_DONUSUM = /^Dönüşüm (Çıkışı|Girişi):/;
 const EXCHANGE_TLLEG = /^(Altın|Döviz) (Alımı|Satışı):\s*\d/;
 
-function isExchangeDaily(e: DailyExpense): boolean {
+export function isExchangeDaily(e: DailyExpense): boolean {
   if (typeof e.id === 'string' && e.id.startsWith('vault-curr-')) return true;
   const d = String(e.description ?? '').trim();
   if (!d) return false;
