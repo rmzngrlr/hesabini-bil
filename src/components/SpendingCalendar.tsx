@@ -144,6 +144,8 @@ export function SpendingCalendar({
     if (n > maxDayLines) maxDayLines = n;
   }
   const cellMinHeight = Math.max(52, 24 + maxDayLines * 27);
+  // Mobil dikey liste: TÜM satırlar en uzun güne (maxDayLines) endeksli tek-tip yükseklik.
+  const mobileRowHeight = Math.max(52, 16 + maxDayLines * 18);
 
   // Seçili aralık özeti: her VARLIK ayrı satır + çok-varlıklı grup (TL: Nakit+KK) için TOPLAM satırı.
   const r = selRange();
@@ -220,7 +222,8 @@ export function SpendingCalendar({
               key={day}
               type="button"
               onClick={() => pick(day)}
-              className={`w-full flex items-start gap-3 rounded-xl border px-3 py-2 min-h-[3.25rem] text-left transition-colors ${
+              style={{ minHeight: `${mobileRowHeight}px` }}
+              className={`w-full flex items-start gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${
                 sel === 2
                   ? 'bg-primary border-primary text-primary-foreground'
                   : sel === 1
