@@ -235,11 +235,11 @@ export function SpendingCalendar({
                 <span className={`text-[10px] mt-0.5 ${sel === 2 ? 'opacity-80' : weekend ? 'text-red-500/70' : 'text-muted-foreground'}`}>{wd}</span>
               </span>
               {assets.length > 0 ? (
-                <span className="flex-1 flex flex-wrap gap-x-3 gap-y-0.5 min-w-0">
+                <span className="flex-1 flex flex-col gap-0.5 min-w-0">
                   {assets.map(a => (
-                    <span key={a.asset} className="text-xs whitespace-nowrap">
-                      <span className={sel === 2 ? 'opacity-80' : 'text-muted-foreground'}>{a.meta.label}</span>{' '}
-                      <span className={`font-semibold tabular-nums ${sel === 2 ? '' : valueColor}`}>
+                    <span key={a.asset} className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className={`truncate ${sel === 2 ? 'opacity-80' : 'text-muted-foreground'}`}>{a.meta.label}</span>
+                      <span className={`shrink-0 font-semibold tabular-nums whitespace-nowrap ${sel === 2 ? '' : valueColor}`}>
                         <Secret>{fmtCell(a.val)}</Secret> {a.meta.symbol}
                       </span>
                     </span>
