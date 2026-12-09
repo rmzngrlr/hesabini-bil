@@ -220,7 +220,7 @@ export function SpendingCalendar({
               key={day}
               type="button"
               onClick={() => pick(day)}
-              className={`w-full flex items-start gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${
+              className={`w-full flex items-start gap-3 rounded-xl border px-3 py-2 min-h-[3.25rem] text-left transition-colors ${
                 sel === 2
                   ? 'bg-primary border-primary text-primary-foreground'
                   : sel === 1
