@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, X } from 'lucide-react';
 import { Secret } from './Secret';
 
 /** Takvime giren tek bir hareket. amount işareti yönü verir (<0 gider, >0 gelir). */
@@ -318,32 +318,52 @@ export function SpendingCalendar({
       </div>
       </div>
 
-      <div className="rounded-xl bg-primary/10 border border-primary/25 px-4 py-3 min-h-[48px] flex items-center">
-        {r && summaryLines.length > 0 ? (
-          <div className="text-sm space-y-1 w-full">
-            <div className="text-muted-foreground text-xs">
-              {summaryLabel}{r.lo !== r.hi ? ` · ${r.hi - r.lo + 1} gün` : ''} · {mode === 'gider' ? 'gider' : 'gelir'}
-            </div>
-            {summaryLines.map((ln, i) => {
-              const newGroup = i > 0 && summaryLines[i - 1].group !== ln.group;
-              return (
-              <div key={ln.key} className={`flex justify-between gap-3 ${newGroup ? 'border-t border-primary/20 pt-1 mt-1' : ''}`}>
-                <span className={ln.emphasize ? 'font-medium text-foreground' : 'text-muted-foreground'}>
-                  {ln.label}
-                </span>
-                <span className={`font-semibold ${valueColor}`}>
-                  <Secret>{fmt(ln.value)}</Secret> {ln.symbol}
-                </span>
+      {/* TARİH/ARALIK SEÇİNCE: özet artık inline kutu değil, Borç/İşlemler'deki toplam
+          modalı (SelectionBar) gibi ekranın ALTINDAN yukarı kayarak çıkan yüzen panel.
+          Yalnız seçim varken görünür; ✕ ile kapanır (seçimi sıfırlar). Alt gezinmenin
+          üstünde durur (bottom-[4.5rem] md:bottom-4). */}
+      {r && (
+        <div className="fixed left-0 right-0 bottom-[4.5rem] md:bottom-4 z-50 px-4 pointer-events-none">
+          <div className="animate-sheet-up pointer-events-auto mx-auto max-w-md rounded-2xl bg-primary text-primary-foreground shadow-xl ring-1 ring-black/10 px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium text-primary-foreground/70 mb-1.5">
+                  {summaryLabel}{r.lo !== r.hi ? ` · ${r.hi - r.lo + 1} gün` : ''} · {mode === 'gider' ? 'gider' : 'gelir'}
+                </div>
+                {summaryLines.length > 0 ? (
+                  <div className="space-y-1">
+                    {summaryLines.map((ln, i) => {
+                      const newGroup = i > 0 && summaryLines[i - 1].group !== ln.group;
+                      return (
+                      <div key={ln.key} className={`flex justify-between gap-4 text-sm ${newGroup ? 'border-t border-primary-foreground/20 pt-1 mt-1' : ''}`}>
+                        <span className={ln.emphasize ? 'font-semibold' : 'text-primary-foreground/70'}>
+                          {ln.label}
+                        </span>
+                        <span className="font-bold tabular-nums whitespace-nowrap">
+                          <Secret>{fmt(ln.value)}</Secret> {ln.symbol}
+                        </span>
+                      </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-sm text-primary-foreground/80">
+                    Seçili aralıkta {mode === 'gider' ? 'gider' : 'gelir'} hareketi yok.
+                  </div>
+                )}
               </div>
-              );
-            })}
+              <button
+                type="button"
+                onClick={() => { setStart(null); setEnd(null); }}
+                aria-label="Seçimi kapat"
+                className="shrink-0 -mr-1 -mt-1 p-2 rounded-full bg-primary-foreground/15 hover:bg-primary-foreground/25 transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
           </div>
-        ) : r ? (
-          <span className="text-sm text-muted-foreground">Seçili aralıkta {mode === 'gider' ? 'gider' : 'gelir'} hareketi yok.</span>
-        ) : (
-          <span className="text-sm text-muted-foreground">Bir gün ya da aralık seçin.</span>
-        )}
-      </div>
+        </div>
+      )}
 
       {otherLines.length > 0 && (
         <div className="text-xs text-muted-foreground text-center">
@@ -356,6 +376,9 @@ export function SpendingCalendar({
           ))}
         </div>
       )}
+
+      {/* Yüzen özet paneli sabit konumlu; son içeriği örtmesin diye seçimliyken alt boşluk. */}
+      {r && <div aria-hidden className="h-32" />}
     </div>
   );
 }

@@ -235,3 +235,12 @@
 .recharts-sector {
   transition: fill-opacity 0.15s ease;
 }
+
+/* Harcama takvimi: tarih/aralık seçince alttan yukarı kayarak çıkan özet paneli. */
+@keyframes sheet-up {
+  from { transform: translateY(18px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+.animate-sheet-up {
+  animation: sheet-up 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
