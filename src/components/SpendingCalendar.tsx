@@ -116,10 +116,8 @@ export function SpendingCalendar({
   const fmt = (n: number) => Math.abs(n).toLocaleString('tr-TR');
   const monthName = new Date(year, month - 1, 1).toLocaleDateString('tr-TR', { month: 'long' });
   const valueColor = mode === 'gider' ? 'text-red-500' : 'text-green-500';
-
-  // Mobil kompakt görünümde kalem noktalarının rengi (order'a göre: Nakit=yeşil, KK=mor, YK=mavi…).
-  const DOT_PALETTE = ['#639922', '#7F77DD', '#378ADD', '#BA7517', '#D4537E', '#1D9E75'];
-  const dotColor = (meta: AssetMeta) => DOT_PALETTE[((meta.order % DOT_PALETTE.length) + DOT_PALETTE.length) % DOT_PALETTE.length];
+  // Hücrede tutarı kısalt (ondalık sarmayı önler, daha derli): tam sayıya yuvarla.
+  const fmtCell = (n: number) => Math.round(Math.abs(n)).toLocaleString('tr-TR');
 
   // Bir günün, modun yönünde değeri olan varlıkları (sıralı) döndür.
   const dayAssets = (day: number) => {
@@ -131,44 +129,21 @@ export function SpendingCalendar({
       .sort((a, b) => a.meta.order - b.meta.order);
   };
 
-  // Mobil kompakt: gün hücresinde PARA BİRİMİ başına tek toplam (Nakit+KK+YK aynı ₺ → tek satır;
-  // döviz/altın ayrı). Sembol görünüş sırası, o birimdeki ilk (en düşük order'lı) varlıktan gelir.
-  const dayUnits = (day: number) => {
-    const by: Record<string, number> = {};
-    const seen: string[] = [];
-    dayAssets(day).forEach(a => {
-      if (by[a.meta.symbol] === undefined) { by[a.meta.symbol] = 0; seen.push(a.meta.symbol); }
-      by[a.meta.symbol] += a.val;
-    });
-    return seen.map(sym => ({ sym, val: by[sym] }));
-  };
-
   const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
   const cells: number[] = [];
   for (let i = 0; i < firstCol; i++) cells.push(0);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(0);
 
-  // Tüm hücreler AYNI yükseklikte olsun: en çok satıra sahip günün satır sayısına göre min-height
-  // (içerik arttıkça hepsi birlikte büyür → grid uyumlu/düzgün görünür).
+  // TÜM hücreler AYNI yükseklikte (uniform grid, derli). Her kalem = 2 düzenli satır (etiket + tutar),
+  // sarmıyor → kalem başına ~24px bütçe. Floor, en yoğun günü tam kapsar; böylece hiçbir hücre taşmaz
+  // ve hepsi eşit yükseklikte durur (ragged değil).
   let maxDayLines = 0;
   for (let d = 1; d <= daysInMonth; d++) {
     const n = dayAssets(d).length;
     if (n > maxDayLines) maxDayLines = n;
   }
-  const cellMinHeight = Math.max(52, 30 + maxDayLines * 14);
-
-  // Mobil kompakt hücre: gün no + (para birimi başına) toplam satırları + nokta satırı. Yüksekliği
-  // en çok farklı para birimi olan güne göre belirle (genelde 1 birim: ₺).
-  let maxDayUnits = 0;
-  const monthAssetKeys: string[] = [];
-  for (let d = 1; d <= daysInMonth; d++) {
-    const u = dayUnits(d).length;
-    if (u > maxDayUnits) maxDayUnits = u;
-    dayAssets(d).forEach(a => { if (!monthAssetKeys.includes(a.asset)) monthAssetKeys.push(a.asset); });
-  }
-  monthAssetKeys.sort((a, b) => metaOf(a).order - metaOf(b).order);
-  const cellMinHeightMobile = Math.max(58, 40 + maxDayUnits * 15);
+  const cellMinHeight = Math.max(52, 26 + maxDayLines * 28);
 
   // Seçili aralık özeti: her VARLIK ayrı satır + çok-varlıklı grup (TL: Nakit+KK) için TOPLAM satırı.
   const r = selRange();
@@ -227,8 +202,6 @@ export function SpendingCalendar({
 
   return (
     <div className="space-y-3">
-      {/* Hücre min-yüksekliği: mobilde kompakt (birim toplamı+nokta), sm+ masaüstünde tam etiket. */}
-      <style>{`.sc-cell{min-height:${cellMinHeightMobile}px}@media(min-width:640px){.sc-cell{min-height:${cellMinHeight}px}}`}</style>
       <div className="flex gap-2">
         {modeBtn('gider', 'Gider', ArrowDownRight)}
         {modeBtn('gelir', 'Gelir', ArrowUpRight)}
@@ -253,7 +226,8 @@ export function SpendingCalendar({
               key={day}
               type="button"
               onClick={() => pick(day)}
-              className={`sc-cell rounded-xl border flex flex-col items-center justify-start gap-0.5 pt-1.5 pb-1 px-1 transition-colors ${
+              style={{ height: `${cellMinHeight}px` }}
+              className={`overflow-hidden rounded-xl border flex flex-col items-center justify-start gap-0.5 pt-1.5 pb-1 px-1 transition-colors ${
                 sel === 2
                   ? 'bg-primary border-primary text-primary-foreground'
                   : sel === 1
@@ -269,29 +243,20 @@ export function SpendingCalendar({
                 {day}
               </span>
               {assets.length > 0 ? (
-                <>
-                  {/* MOBİL: birim başına toplam + hangi kalemler olduğunu gösteren noktalar */}
-                  <span className="flex flex-col items-center gap-0.5 w-full sm:hidden">
-                    {dayUnits(day).map(u => (
-                      <span key={u.sym} className={`text-[11px] font-semibold leading-tight tabular-nums ${sel === 2 ? '' : valueColor}`}>
-                        <Secret>{fmt(u.val)}</Secret> {u.sym}
+                <span className="flex flex-col items-center gap-1 w-full">
+                  {/* Her kalem = 2 DÜZENLİ satır: etiket üstte, tutar altta (sarmayı önlemek için
+                      kısa fontlar + nowrap). Kalem ayrımı net, kart derli. Detay dokununca altta. */}
+                  {assets.map(a => (
+                    <span key={a.asset} className="flex flex-col items-center leading-none w-full">
+                      <span className={`text-[9px] leading-tight text-center ${sel === 2 ? '' : 'text-muted-foreground'}`}>
+                        {a.meta.label}
                       </span>
-                    ))}
-                    <span className="flex gap-1 mt-0.5">
-                      {assets.map(a => (
-                        <span key={a.asset} className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: dotColor(a.meta) }} />
-                      ))}
+                      <span className={`text-[10px] font-semibold tabular-nums whitespace-nowrap ${sel === 2 ? '' : valueColor}`}>
+                        <Secret>{fmtCell(a.val)}</Secret> {a.meta.symbol}
+                      </span>
                     </span>
-                  </span>
-                  {/* MASAÜSTÜ: her kalem ayrı tam etiketli satır */}
-                  <span className="hidden sm:flex flex-col items-center gap-0.5 w-full">
-                    {assets.map(a => (
-                      <span key={a.asset} className={`text-[9px] leading-tight text-center ${sel === 2 ? '' : valueColor}`}>
-                        {a.meta.label} <Secret>{fmt(a.val)}</Secret> {a.meta.symbol}
-                      </span>
-                    ))}
-                  </span>
-                </>
+                  ))}
+                </span>
               ) : (
                 <span className="text-[11px] text-muted-foreground leading-none">·</span>
               )}
@@ -299,18 +264,6 @@ export function SpendingCalendar({
           );
         })}
       </div>
-
-      {/* MOBİL legend: hangi renk nokta hangi kalem (yalnız o ay geçen kalemler). */}
-      {monthAssetKeys.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 sm:hidden">
-          {monthAssetKeys.map(k => (
-            <span key={k} className="flex items-center gap-1 text-[11px] text-muted-foreground">
-              <span className="inline-block w-2 h-2 rounded-full" style={{ background: dotColor(metaOf(k)) }} />
-              {metaOf(k).label}
-            </span>
-          ))}
-        </div>
-      )}
 
       <div className="rounded-xl bg-primary/10 border border-primary/25 px-4 py-3 min-h-[48px] flex items-center">
         {r && summaryLines.length > 0 ? (
