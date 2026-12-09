@@ -207,6 +207,54 @@ export function SpendingCalendar({
         {modeBtn('gelir', 'Gelir', ArrowUpRight)}
       </div>
 
+      {/* MOBİL: HER SATIRDA 1 GÜN (dikey liste). Tam genişlik → etiketler sarmaz/kesilmez;
+          satırlar içeriğe göre boyutlanır (boş günler ince, dolu günler biraz yüksek). */}
+      <div className="space-y-1.5 sm:hidden">
+        {Array.from({ length: daysInMonth }, (_, i) => i + 1).map(day => {
+          const sel = inSel(day);
+          const assets = dayAssets(day);
+          const weekend = isWeekend(day);
+          const wd = weekdays[(new Date(year, month - 1, day).getDay() + 6) % 7];
+          return (
+            <button
+              key={day}
+              type="button"
+              onClick={() => pick(day)}
+              className={`w-full flex items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${
+                sel === 2
+                  ? 'bg-primary border-primary text-primary-foreground'
+                  : sel === 1
+                  ? 'bg-primary/15 border-primary/30'
+                  : isToday(day)
+                  ? 'bg-secondary/40 border-primary/60'
+                  : 'bg-secondary/40 border-border hover:bg-secondary'
+              }`}
+            >
+              <span className="w-9 shrink-0 flex flex-col items-center leading-none">
+                <span className={`text-base font-semibold ${sel === 2 ? '' : weekend ? 'text-red-500' : 'text-foreground'}`}>{day}</span>
+                <span className={`text-[10px] mt-0.5 ${sel === 2 ? 'opacity-80' : weekend ? 'text-red-500/70' : 'text-muted-foreground'}`}>{wd}</span>
+              </span>
+              {assets.length > 0 ? (
+                <span className="flex-1 flex flex-wrap gap-x-3 gap-y-0.5 min-w-0">
+                  {assets.map(a => (
+                    <span key={a.asset} className="text-xs whitespace-nowrap">
+                      <span className={sel === 2 ? 'opacity-80' : 'text-muted-foreground'}>{a.meta.label}</span>{' '}
+                      <span className={`font-semibold tabular-nums ${sel === 2 ? '' : valueColor}`}>
+                        <Secret>{fmtCell(a.val)}</Secret> {a.meta.symbol}
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <span className={`flex-1 text-xs ${sel === 2 ? 'opacity-70' : 'text-muted-foreground/40'}`}>·</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* MASAÜSTÜ (sm+): 7 sütunlu grid */}
+      <div className="hidden sm:block space-y-3">
       <div className="grid grid-cols-7 gap-1.5">
         {weekdays.map((w, i) => (
           <div key={w} className={`text-center text-xs py-1 ${i >= 5 ? 'text-red-500' : 'text-muted-foreground'}`}>
@@ -264,6 +312,7 @@ export function SpendingCalendar({
             </button>
           );
         })}
+      </div>
       </div>
 
       <div className="rounded-xl bg-primary/10 border border-primary/25 px-4 py-3 min-h-[48px] flex items-center">
