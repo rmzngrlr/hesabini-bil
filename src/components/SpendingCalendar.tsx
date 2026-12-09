@@ -143,7 +143,7 @@ export function SpendingCalendar({
     const n = dayAssets(d).length;
     if (n > maxDayLines) maxDayLines = n;
   }
-  const cellMinHeight = Math.max(52, 26 + maxDayLines * 28);
+  const cellMinHeight = Math.max(52, 24 + maxDayLines * 27);
 
   // Seçili aralık özeti: her VARLIK ayrı satır + çok-varlıklı grup (TL: Nakit+KK) için TOPLAM satırı.
   const r = selRange();
@@ -226,8 +226,8 @@ export function SpendingCalendar({
               key={day}
               type="button"
               onClick={() => pick(day)}
-              style={{ height: `${cellMinHeight}px` }}
-              className={`overflow-hidden rounded-xl border flex flex-col items-center justify-start gap-0.5 pt-1.5 pb-1 px-1 transition-colors ${
+              style={{ minHeight: `${cellMinHeight}px` }}
+              className={`rounded-xl border flex flex-col items-center justify-start gap-0.5 pt-1.5 pb-1 px-1 transition-colors ${
                 sel === 2
                   ? 'bg-primary border-primary text-primary-foreground'
                   : sel === 1
@@ -244,11 +244,12 @@ export function SpendingCalendar({
               </span>
               {assets.length > 0 ? (
                 <span className="flex flex-col items-center gap-1 w-full">
-                  {/* Her kalem = 2 DÜZENLİ satır: etiket üstte, tutar altta (sarmayı önlemek için
-                      kısa fontlar + nowrap). Kalem ayrımı net, kart derli. Detay dokununca altta. */}
+                  {/* Her kalem = tam olarak 2 satır: etiket (8px, TEK SATIR; sığmazsa '…') üstte,
+                      tutar (yuvarlı, nowrap) altta. Etiket sarmadığı için yükseklik öngörülebilir,
+                      7 Aralık gibi 3 kalemli günler kesilmez. Tam ad yine dokununca özette görünür. */}
                   {assets.map(a => (
                     <span key={a.asset} className="flex flex-col items-center leading-none w-full">
-                      <span className={`text-[9px] leading-tight text-center ${sel === 2 ? '' : 'text-muted-foreground'}`}>
+                      <span className={`block w-full truncate text-[8px] leading-tight text-center ${sel === 2 ? '' : 'text-muted-foreground'}`}>
                         {a.meta.label}
                       </span>
                       <span className={`text-[10px] font-semibold tabular-nums whitespace-nowrap ${sel === 2 ? '' : valueColor}`}>
