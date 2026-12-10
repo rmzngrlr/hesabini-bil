@@ -8,6 +8,7 @@ import Settings from './pages/Settings';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
+import Admin from './pages/Admin';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { BudgetProvider } from './context/BudgetContext';
 import { SearchProvider } from './context/SearchContext';
@@ -45,6 +46,20 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
+// Gizli yönetim paneli koruması: giriş + isAdmin şart. Admin değilse ana sayfaya yönlenir.
+// Standalone (ana Layout/nav YOK, BudgetProvider YOK) — profilleri listeler/siler, bütçe verisi görmez.
+const AdminRoute = ({ children }: { children: React.ReactNode }) => {
+  const { isAuthenticated, isAdmin, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <div className="min-h-screen flex items-center justify-center bg-background text-foreground">Yükleniyor...</div>;
+  }
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAdmin) return <Navigate to="/" replace />;
+
+  return <>{children}</>;
+};
+
 function AppRoutes() {
   return (
     <Routes>
@@ -76,6 +91,13 @@ function AppRoutes() {
         <ProtectedRoute>
           <Settings />
         </ProtectedRoute>
+      } />
+
+      {/* Gizli yönetim paneli — menüde link yok, yalnız isAdmin erişir. */}
+      <Route path="/admin" element={
+        <AdminRoute>
+          <Admin />
+        </AdminRoute>
       } />
     </Routes>
   );
