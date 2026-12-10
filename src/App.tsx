@@ -100,6 +100,10 @@ function AppRoutes() {
           <Admin />
         </AdminRoute>
       } />
+
+      {/* Bilinmeyen rota -> ana sayfa (boş ekran yerine). Yeni rota eklenince bayat
+          PWA SW eski app'i sunarsa o eski app'te bu yoktur; yine de güncel app'te korur. */}
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }
