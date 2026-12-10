@@ -294,16 +294,15 @@ export function SpendingCalendar({
                 {day}
               </span>
               {assets.length > 0 ? (
-                <span className="flex flex-col items-center gap-1 w-full">
-                  {/* Her kalem = tam olarak 2 satır: etiket (8px, TEK SATIR; sığmazsa '…') üstte,
-                      tutar (yuvarlı, nowrap) altta. Etiket sarmadığı için yükseklik öngörülebilir,
-                      7 Aralık gibi 3 kalemli günler kesilmez. Tam ad yine dokununca özette görünür. */}
+                <span className="w-full flex flex-col gap-0.5 px-0.5">
+                  {/* Mobildeki gibi: her kalem TEK satır — etiket solda (truncate), tutar sağda
+                      (hizalı, tabular-nums). Kart ölçüsü (cellMinHeight) değişmedi. */}
                   {assets.map(a => (
-                    <span key={a.asset} className="flex flex-col items-center leading-none w-full">
-                      <span className={`block w-full truncate text-[8px] leading-tight text-center ${sel === 2 ? '' : 'text-muted-foreground'}`}>
+                    <span key={a.asset} className="flex items-baseline justify-between gap-1 leading-tight">
+                      <span className={`truncate text-[9px] ${sel === 2 ? 'opacity-80' : 'text-muted-foreground'}`}>
                         {a.meta.label}
                       </span>
-                      <span className={`text-[10px] font-semibold tabular-nums whitespace-nowrap ${sel === 2 ? '' : valueColor}`}>
+                      <span className={`shrink-0 text-[10px] font-semibold tabular-nums whitespace-nowrap ${sel === 2 ? '' : valueColor}`}>
                         <Secret>{fmtCell(a.val)}</Secret> {a.meta.symbol}
                       </span>
                     </span>
