@@ -300,10 +300,10 @@ export function SpendingCalendar({
                 <span className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 w-fit max-w-full mx-auto mt-1.5">
                   {assets.map(a => (
                     <Fragment key={a.asset}>
-                      <span className={`min-w-0 truncate text-[9px] leading-tight ${sel === 2 ? 'opacity-80' : 'text-muted-foreground'}`}>
+                      <span className={`min-w-0 truncate text-[11px] leading-tight ${sel === 2 ? 'opacity-80' : 'text-muted-foreground'}`}>
                         {a.meta.label}
                       </span>
-                      <span className={`text-right text-[10px] font-semibold tabular-nums whitespace-nowrap leading-tight ${sel === 2 ? '' : valueColor}`}>
+                      <span className={`text-right text-[11px] font-semibold tabular-nums whitespace-nowrap leading-tight ${sel === 2 ? '' : valueColor}`}>
                         <Secret>{fmtCell(a.val)}</Secret> {a.meta.symbol}
                       </span>
                     </Fragment>
