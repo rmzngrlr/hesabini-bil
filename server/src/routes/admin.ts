@@ -44,7 +44,8 @@ router.get('/users', authenticate, requireAdmin, async (_req: AuthRequest, res: 
 // DELETE /api/admin/users/:username — kullanıcıyı sil. FK ON DELETE CASCADE sayesinde
 // budgets / gold_records / push_* kayıtları da otomatik silinir.
 router.delete('/users/:username', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
-    const target = req.params.username;
+    // Express 5'te req.params.username tipi string | string[]; isAdminUser string ister -> sabitle.
+    const target = String(req.params.username);
     try {
         if (target === req.user?.username) {
             return res.status(400).json({ error: 'Kendi hesabınızı buradan silemezsiniz.' });
