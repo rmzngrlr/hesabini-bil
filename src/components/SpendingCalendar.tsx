@@ -288,7 +288,7 @@ export function SpendingCalendar({
                   : 'bg-secondary/40 border-border hover:bg-secondary'
               }`}
             >
-              <span className={`text-sm font-semibold leading-none ${
+              <span className={`text-base font-semibold leading-none ${
                 sel === 2 ? '' : weekend ? 'text-red-500' : 'text-foreground'
               }`}>
                 {day}
