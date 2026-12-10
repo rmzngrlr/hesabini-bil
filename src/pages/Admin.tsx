@@ -14,6 +14,9 @@ import { ConfirmationModal } from '../components/ConfirmationModal';
  *   GET    /api/admin/users           -> [{ username, isAdmin?, avatar?, createdAt? }]
  *                                        (veya { users: [...] }; alan adı varyantları tolere edilir)
  *   DELETE /api/admin/users/:username  -> 200/204; kullanıcının hesabını + tüm verisini siler.
+ *
+ * NOT: Buradaki "Yönetici" rozeti GERÇEK admin (ADMIN_USERNAMES) içindir; Kasa'yı açan
+ * ayrı hasVault bayrağıyla karıştırılmamalı.
  */
 
 interface AdminProfile {
@@ -65,7 +68,7 @@ export default function Admin() {
       const data = await res.json();
       const arr: any[] = Array.isArray(data) ? data : Array.isArray(data?.users) ? data.users : [];
       const list = arr.map(normalizeProfile).filter((p): p is AdminProfile => p !== null);
-      // Admin'ler önce, sonra kullanıcı adına göre.
+      // Yöneticiler önce, sonra kullanıcı adına göre.
       list.sort((a, b) => Number(b.isAdmin) - Number(a.isAdmin) || a.username.localeCompare(b.username, 'tr'));
       setProfiles(list);
     } catch (e: any) {
@@ -180,7 +183,7 @@ export default function Admin() {
                         <span className="font-medium truncate">{p.username}</span>
                         {p.isAdmin && (
                           <span className="text-[10px] font-semibold uppercase tracking-wide text-primary bg-primary/15 rounded px-1.5 py-0.5">
-                            Admin
+                            Yönetici
                           </span>
                         )}
                         {isSelf && (

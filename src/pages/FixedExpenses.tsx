@@ -24,7 +24,7 @@ const formatTitleCase = (str: string) => {
 };
 
 export default function FixedExpenses() {
-  const { isAdmin } = useAuth();
+  const { hasVault } = useAuth();
   const {
     state,
     viewDate,
@@ -708,10 +708,10 @@ export default function FixedExpenses() {
             ile arası diğer kartlarla eşit boşlukta olsun. Bileşen gelecek-ay / bekleyen-plan
             mantığıyla kendini gösterir/gizler; gizlenince (null) hiç eleman üretmez (fantom boşluk yok).
             data-search-key bileşenin kök div'inde: İşlemler bilgi şeridi oraya kaydırır. */}
-        {isAdmin && <PlannedVaultSection />}
+        {hasVault && <PlannedVaultSection />}
       </div>
 
-      {isAdmin && showVault && (
+      {hasVault && showVault && (
         <div className="space-y-6">
           {/* Altin kasasi arama deep-link capasi (goToRecord 'vaultsection' anahtarina kaydirir). */}
           <div data-search-key="vaultsection">

@@ -5,6 +5,7 @@ import authRoutes from './routes/auth';
 import budgetRoutes from './routes/budget';
 import vaultRoutes from './routes/vault';
 import pushRoutes from './routes/push';
+import adminRoutes from './routes/admin';
 import { getDb } from './db';
 import { ensureVapid, sendToUser } from './push';
 
@@ -23,6 +24,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/budget', budgetRoutes);
 app.use('/api/vault', vaultRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Health check
 app.get('/health', (req, res) => {

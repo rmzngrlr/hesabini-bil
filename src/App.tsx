@@ -46,8 +46,9 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
-// Gizli yönetim paneli koruması: giriş + isAdmin şart. Admin değilse ana sayfaya yönlenir.
-// Standalone (ana Layout/nav YOK, BudgetProvider YOK) — profilleri listeler/siler, bütçe verisi görmez.
+// Gizli yönetim paneli koruması: giriş + isAdmin (GERÇEK admin, backend ADMIN_USERNAMES
+// listesinden) şart. Admin değilse ana sayfaya yönlenir. Kasa'yı açan bayrak artık ayrı
+// (hasVault), buna karışmaz. Standalone (ana Layout/nav YOK, BudgetProvider YOK).
 const AdminRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated, isAdmin, isLoading } = useAuth();
 

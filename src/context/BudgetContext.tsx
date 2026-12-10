@@ -1134,7 +1134,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
   });
 
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated, hasVault } = useAuth();
   const [vaultRecords, setVaultRecords] = useState<GoldRecord[]>([]);
   const [vaultOrder, setVaultOrder] = useState<string[]>([]);
 
@@ -1156,7 +1156,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   );
 
   const loadVaultRecords = async () => {
-    if (!isAuthenticated || !isAdmin) return;
+    if (!isAuthenticated || !hasVault) return;
     try {
       const res = await fetchWithAuth('/vault');
       if (res.ok) {
@@ -1178,10 +1178,10 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   useEffect(() => {
-    if (isAuthenticated && isAdmin) {
+    if (isAuthenticated && hasVault) {
       loadVaultRecords();
     }
-  }, [isAuthenticated, isAdmin]);
+  }, [isAuthenticated, hasVault]);
 
   const addVaultRecord = async (record: Omit<GoldRecord, 'id'>): Promise<number | undefined> => {
     try {
@@ -1403,7 +1403,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         .then(async data => {
           if (data) {
              // Load vault records first to ensure globalVaultRecords is set before migrateState/recalculate
-             if (isAdmin) {
+             if (hasVault) {
                const vaultRes = await fetchWithAuth('/vault');
                if (vaultRes.ok) {
                  const vaultData = await vaultRes.json();
@@ -1435,7 +1435,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           setLoadError("Sunucu ile iletişim kurulamadı. Verileriniz korunması için uygulama durduruldu.");
         });
     }
-  }, [isAuthenticated, isAdmin]);
+  }, [isAuthenticated, hasVault]);
 
   const earliestAllowedMonth = useMemo(() => {
       const historyMonths = realState.history.map(h => h.month);
@@ -1708,7 +1708,7 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const reloadRef = useRef<(scope: 'budget' | 'vault' | 'all') => Promise<void>>(async () => {});
   reloadRef.current = async (scope) => {
     try {
-      if ((scope === 'vault' || scope === 'all') && isAdmin) {
+      if ((scope === 'vault' || scope === 'all') && hasVault) {
         await loadVaultRecords();
         if (scope === 'vault') {
           // Vault kayıtları değişti -> türetilmiş değerleri (Kasa/Bilanço) tazele.

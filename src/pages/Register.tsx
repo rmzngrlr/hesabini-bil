@@ -54,7 +54,7 @@ export default function Register() {
       const contentType = res.headers.get("content-type");
       if (contentType && contentType.indexOf("application/json") !== -1) {
           const data = await res.json();
-          login(data.token, data.username, data.isAdmin, data.avatar);
+          login(data.token, data.username, data.isAdmin, data.avatar, data.hasVault);
           navigate('/');
       } else {
           throw new Error('Sunucudan geçersiz bir yanıt alındı.');

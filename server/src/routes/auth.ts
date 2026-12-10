@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { getDb } from '../db';
 import dotenv from 'dotenv';
 import { authenticate } from '../middleware/authMiddleware';
+import { isAdminUser } from '../admins';
 
 dotenv.config();
 
@@ -50,11 +51,13 @@ router.post('/register', async (req, res) => {
             [username, passwordHash, question, answerHash]
         );
 
-        // Generate Token with isAdmin defaulted to true for all users
-        const isAdmin = true;
-        const token = jwt.sign({ userId: result.lastID, username, isAdmin }, JWT_SECRET, { expiresIn: '30d' });
+        // isAdmin = GERÇEK admin (yalnız ADMIN_USERNAMES listesindekiler) -> /admin paneli.
+        // hasVault = KASA erişimi; yeni kullanıcıda açık (users.is_admin DEFAULT TRUE ile tutarlı).
+        const isAdmin = isAdminUser(username);
+        const hasVault = true;
+        const token = jwt.sign({ userId: result.lastID, username, isAdmin, hasVault }, JWT_SECRET, { expiresIn: '30d' });
 
-        res.status(201).json({ message: 'Kayıt başarılı', token, username, isAdmin, avatar: null });
+        res.status(201).json({ message: 'Kayıt başarılı', token, username, isAdmin, hasVault, avatar: null });
     } catch (error) {
         console.error('Kayıt hatası:', error);
         res.status(500).json({ error: 'Sunucu hatası oluştu.' });
@@ -84,13 +87,15 @@ router.post('/login', async (req, res) => {
             return res.status(401).json({ error: 'Geçersiz kullanıcı adı veya şifre.' });
         }
 
-        // Everyone is an admin now (has vault access)
-        const isAdmin = true;
+        // isAdmin = GERÇEK admin (ADMIN_USERNAMES) -> /admin paneli.
+        // hasVault = KASA erişimi; DB users.is_admin sütunundan (herkeste TRUE = herkes Kasa görür).
+        const isAdmin = isAdminUser(user.username);
+        const hasVault = !!user.is_admin;
 
         // Generate Token
-        const token = jwt.sign({ userId: user.id, username: user.username, isAdmin }, JWT_SECRET, { expiresIn: '30d' });
+        const token = jwt.sign({ userId: user.id, username: user.username, isAdmin, hasVault }, JWT_SECRET, { expiresIn: '30d' });
 
-        res.json({ message: 'Giriş başarılı', token, username: user.username, isAdmin, avatar: user.avatar || null });
+        res.json({ message: 'Giriş başarılı', token, username: user.username, isAdmin, hasVault, avatar: user.avatar || null });
     } catch (error) {
         console.error('Giriş hatası:', error);
         res.status(500).json({ error: 'Sunucu hatası oluştu.' });
@@ -250,11 +255,16 @@ router.get('/profile', authenticate, async (req: any, res: any) => {
     const userId = req.user.userId;
     try {
         const db = await getDb();
-        const user = await db.get('SELECT username, avatar FROM users WHERE id = ?', [userId]);
+        const user = await db.get('SELECT username, avatar, is_admin FROM users WHERE id = ?', [userId]);
         if (!user) {
             return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
         }
-        res.json({ username: user.username, avatar: user.avatar || null });
+        res.json({
+            username: user.username,
+            avatar: user.avatar || null,
+            isAdmin: isAdminUser(user.username),
+            hasVault: !!user.is_admin,
+        });
     } catch (error) {
         console.error('Profil getirme hatası:', error);
         res.status(500).json({ error: 'Sunucu hatası oluştu.' });

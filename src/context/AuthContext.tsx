@@ -4,10 +4,13 @@ import { API_URL } from '../services/api';
 interface AuthContextType {
   token: string | null;
   username: string | null;
+  /** GERÇEK admin — gizli /admin yönetim paneli erişimi (backend ADMIN_USERNAMES listesinden). */
   isAdmin: boolean;
+  /** KASA (vault) erişimi — herkeste açık; isAdmin'den AYRI. */
+  hasVault: boolean;
   avatar: string | null;
   isAuthenticated: boolean;
-  login: (token: string, username: string, isAdmin?: boolean, avatar?: string | null) => void;
+  login: (token: string, username: string, isAdmin?: boolean, avatar?: string | null, hasVault?: boolean) => void;
   logout: () => void;
   updateAvatar: (avatar: string | null) => Promise<void>;
   isLoading: boolean;
@@ -19,6 +22,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [token, setToken] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [hasVault, setHasVault] = useState<boolean>(true);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -27,12 +31,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const storedToken = localStorage.getItem('budget_token');
     const storedUsername = localStorage.getItem('budget_username');
     const storedIsAdmin = localStorage.getItem('budget_is_admin') === 'true';
+    const rawHasVault = localStorage.getItem('budget_has_vault');
+    // Eski oturumlarda anahtar yok -> Kasa açık varsay (herkeste açıktı).
+    const storedHasVault = rawHasVault === null ? true : rawHasVault === 'true';
     const storedAvatar = localStorage.getItem('budget_avatar');
 
     if (storedToken && storedUsername) {
       setToken(storedToken);
       setUsername(storedUsername);
       setIsAdmin(storedIsAdmin);
+      setHasVault(storedHasVault);
       if (storedAvatar) setAvatar(storedAvatar);
 
       // Avatari sunucudan tazele (baska cihazda degismis olabilir). Cevrimdisi ise localStorage degeri kalir.
@@ -41,11 +49,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       })
         .then(res => (res.ok ? res.json() : null))
         .then(data => {
-          if (data && 'avatar' in data) {
+          if (!data) return;
+          if ('avatar' in data) {
             const a: string | null = data.avatar || null;
             setAvatar(a);
             if (a) localStorage.setItem('budget_avatar', a);
             else localStorage.removeItem('budget_avatar');
+          }
+          // Gerçek admin + Kasa bayraklarını sunucudan tazele (eski tokendaki bayat
+          // isAdmin'e güvenme; /admin erişimi sunucuca da ayrıca korunur).
+          if ('isAdmin' in data) {
+            const ia = !!data.isAdmin;
+            setIsAdmin(ia);
+            localStorage.setItem('budget_is_admin', String(ia));
+          }
+          if ('hasVault' in data) {
+            const hv = !!data.hasVault;
+            setHasVault(hv);
+            localStorage.setItem('budget_has_vault', String(hv));
           }
         })
         .catch(() => { /* baglanti yok; mevcut degeri koru */ });
@@ -53,10 +74,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsLoading(false);
   }, []);
 
-  const login = (newToken: string, newUsername: string, newIsAdmin: boolean = false, newAvatar: string | null = null) => {
+  const login = (newToken: string, newUsername: string, newIsAdmin: boolean = false, newAvatar: string | null = null, newHasVault: boolean = true) => {
     localStorage.setItem('budget_token', newToken);
     localStorage.setItem('budget_username', newUsername);
     localStorage.setItem('budget_is_admin', String(newIsAdmin));
+    localStorage.setItem('budget_has_vault', String(newHasVault));
     if (newAvatar) localStorage.setItem('budget_avatar', newAvatar);
     else localStorage.removeItem('budget_avatar');
     // Iki adimli giris icin son kullaniciyi hatirla (cikista SILINMEZ).
@@ -64,6 +86,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setToken(newToken);
     setUsername(newUsername);
     setIsAdmin(newIsAdmin);
+    setHasVault(newHasVault);
     setAvatar(newAvatar);
   };
 
@@ -71,10 +94,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     localStorage.removeItem('budget_token');
     localStorage.removeItem('budget_username');
     localStorage.removeItem('budget_is_admin');
+    localStorage.removeItem('budget_has_vault');
     localStorage.removeItem('budget_avatar');
     setToken(null);
     setUsername(null);
     setIsAdmin(false);
+    setHasVault(true);
     setAvatar(null);
     // Reload to clear state
     window.location.href = '/login';
@@ -109,6 +134,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       token,
       username,
       isAdmin,
+      hasVault,
       avatar,
       isAuthenticated: !!token,
       login,

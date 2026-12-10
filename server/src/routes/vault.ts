@@ -7,9 +7,11 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// Protect vault routes to ensure only admin has access
+// Kasa erişimi hasVault bayrağına bağlı (artık isAdmin DEĞİL; isAdmin gerçek yönetici olup
+// /admin paneli içindir). hasVault herkeste açık; eski tokenlarda alan olmayabilir, o yüzden
+// yalnız AÇIKÇA false ise engelle (geçiş güvenli).
 router.use((req, res, next) => {
-    if (!(req as AuthRequest).user?.isAdmin) {
+    if ((req as AuthRequest).user?.hasVault === false) {
         return res.status(403).json({ error: 'Bu sayfaya erişim yetkiniz yok.' });
     }
     next();

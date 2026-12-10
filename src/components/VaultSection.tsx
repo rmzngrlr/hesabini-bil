@@ -28,7 +28,7 @@ const isGoldType = (type: string) => {
 };
 
 export function VaultSection() {
-    const { isAdmin } = useAuth();
+    const { hasVault } = useAuth();
     const {
         vaultRecords,
         vaultOrder,
@@ -257,7 +257,7 @@ export function VaultSection() {
         );
     };
 
-    if (!isAdmin) return null;
+    if (!hasVault) return null;
 
 
 

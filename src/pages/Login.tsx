@@ -70,7 +70,7 @@ export default function Login() {
       }
 
       const data = await res.json();
-      login(data.token, data.username, data.isAdmin, data.avatar);
+      login(data.token, data.username, data.isAdmin, data.avatar, data.hasVault);
       navigate('/');
     } catch (err: any) {
       setError(err.message || 'Beklenmeyen bir hata oluştu. Sunucu çalışmıyor olabilir.');

@@ -10,7 +10,8 @@ export interface AuthRequest extends Request {
     user?: {
         userId: number;
         username: string;
-        isAdmin: boolean;
+        isAdmin: boolean;   // GERÇEK admin (ADMIN_USERNAMES) — /admin paneli
+        hasVault?: boolean; // KASA erişimi (herkeste açık); eski tokenlarda olmayabilir
     };
 }
 
@@ -24,7 +25,7 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
     const token = authHeader.split(' ')[1];
 
     try {
-        const decoded = jwt.verify(token, JWT_SECRET) as { userId: number; username: string; isAdmin: boolean };
+        const decoded = jwt.verify(token, JWT_SECRET) as { userId: number; username: string; isAdmin: boolean; hasVault?: boolean };
         req.user = decoded;
         next();
     } catch (error) {
