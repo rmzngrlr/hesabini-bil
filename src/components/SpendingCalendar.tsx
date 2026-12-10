@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, Fragment } from 'react';
 import { ArrowDownRight, ArrowUpRight, X } from 'lucide-react';
 import { Secret } from './Secret';
 
@@ -294,18 +294,19 @@ export function SpendingCalendar({
                 {day}
               </span>
               {assets.length > 0 ? (
-                <span className="w-full flex flex-col gap-0.5 px-0.5">
-                  {/* Mobildeki gibi: her kalem TEK satır — etiket solda (truncate), tutar sağda
-                      (hizalı, tabular-nums). Kart ölçüsü (cellMinHeight) değişmedi. */}
+                // İçeriğe göre daralan (w-fit), ortalı 2 sütunlu mini tablo: etiket | tutar.
+                // Böylece etiketle tutar YAN YANA (8px) durur, geniş hücrede uca itilmez;
+                // tutarlar sütun halinde hizalı kalır. mt-1.5 -> tarih sayısından ayrılır.
+                <span className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 w-fit max-w-full mx-auto mt-1.5">
                   {assets.map(a => (
-                    <span key={a.asset} className="flex items-baseline justify-between gap-1 leading-tight">
-                      <span className={`truncate text-[9px] ${sel === 2 ? 'opacity-80' : 'text-muted-foreground'}`}>
+                    <Fragment key={a.asset}>
+                      <span className={`min-w-0 truncate text-[9px] leading-tight ${sel === 2 ? 'opacity-80' : 'text-muted-foreground'}`}>
                         {a.meta.label}
                       </span>
-                      <span className={`shrink-0 text-[10px] font-semibold tabular-nums whitespace-nowrap ${sel === 2 ? '' : valueColor}`}>
+                      <span className={`text-right text-[10px] font-semibold tabular-nums whitespace-nowrap leading-tight ${sel === 2 ? '' : valueColor}`}>
                         <Secret>{fmtCell(a.val)}</Secret> {a.meta.symbol}
                       </span>
-                    </span>
+                    </Fragment>
                   ))}
                 </span>
               ) : (
