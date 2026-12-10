@@ -143,7 +143,9 @@ export function SpendingCalendar({
     const n = dayAssets(d).length;
     if (n > maxDayLines) maxDayLines = n;
   }
-  const cellMinHeight = Math.max(52, 24 + maxDayLines * 27);
+  // Masaüstü hücre yüksekliği: kalemler artık TEK satır (eskiden 2 satırdı -> *27).
+  // Taban (gün no + mt + padding) ~30px, her kalem satırı ~16px. 3 kalem ~78px, altta boşluk kalmaz.
+  const cellMinHeight = Math.max(52, 30 + maxDayLines * 16);
   // Mobil dikey liste: TÜM satırlar en uzun güne (maxDayLines) endeksli tek-tip yükseklik.
   const mobileRowHeight = Math.max(52, 16 + maxDayLines * 18);
 
