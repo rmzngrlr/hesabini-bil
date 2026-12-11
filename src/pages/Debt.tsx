@@ -1016,14 +1016,16 @@ export default function Debt() {
                     sel.isSelected(debt.id) && "ring-2 ring-primary bg-primary/5"
                   )}
                 >
-                  <div className="flex items-center gap-3">
-                     <div {...sel.pressProps(debt.id)} className={cn("p-2 rounded-full cursor-pointer", sel.isSelected(debt.id) ? "bg-primary text-primary-foreground" : debt.amount > 0 ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500")}>
+                  <div className="flex items-center gap-3 min-w-0">
+                     <div {...sel.pressProps(debt.id)} className={cn("shrink-0 p-2 rounded-full cursor-pointer", sel.isSelected(debt.id) ? "bg-primary text-primary-foreground" : debt.amount > 0 ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500")}>
                        {sel.isSelected(debt.id) ? <Check size={20} /> : <CreditCard size={20} />}
                      </div>
-                     <div>
-                       <div className="font-medium">{debt.description}</div>
+                     {/* Rozet açıklamayla AYNI satırda (shrink-0): kart yüksekliği diğerleriyle
+                         aynı kalsın, alta satır EKLEMESİN. Uzun açıklama truncate ile tek satır. */}
+                     <div className="min-w-0 flex items-center gap-2">
+                       <span className="font-medium truncate">{debt.description}</span>
                        {settleDueStr && (
-                         <span className="inline-block mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap">
+                         <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap">
                            Ödeme günü: {format(new Date(settleDueStr), 'd MMMM', { locale: tr })}
                          </span>
                        )}
