@@ -980,12 +980,6 @@ export default function Debt() {
           // Bu ayda gunu henuz GELMEMIS (ileri tarihli) grup: soluk + "gunu gelmedi" etiketi.
           // Gunu gelince kendiliginden aktiflesir. (Ileri tarihli taksitler de burada soluk kalir.)
           const isPending = isDebtPending(date, isCurrentMonth, todayStr);
-          // Display gunu GELMIS ama taksit oldugu icin +1 gune kadar henuz yerlesmemis kalem
-          // (date <= bugun < date+1): SOLUK DEGIL; "gunu gelmedi" yerine odeme gununu gosterir.
-          const dueInstallment = !isPending && isCurrentMonth
-            ? groupedDebts.groups[date].find(d => d.installmentId && isDebtPending(ccSettleDate(d), isCurrentMonth, todayStr))
-            : undefined;
-          const dueDateStr = dueInstallment ? ccSettleDate(dueInstallment) : undefined;
           return (
             <div key={date} className={cn("space-y-3 transition-opacity", isPending && "opacity-50")}>
               <div className="flex justify-between items-center ml-1 pr-1">
@@ -996,11 +990,6 @@ export default function Debt() {
                       günü gelmedi
                     </span>
                   )}
-                  {dueDateStr && (
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap">
-                      Ödeme günü: {format(new Date(dueDateStr), 'd MMMM', { locale: tr })}
-                    </span>
-                  )}
                 </h3>
                 <span className={cn("text-sm font-bold", dailyTotal >= 0 ? "text-green-500" : "text-red-500")}>
                   {dailyTotal > 0 ? '+' : ''}
@@ -1008,7 +997,15 @@ export default function Debt() {
                 </span>
               </div>
 
-              {groupedDebts.groups[date].map((debt) => (
+              {groupedDebts.groups[date].map((debt) => {
+                // Bu KALEME özel "ödeme günü" (taksitin +1 yerleşmesi). Rozet artık tarih
+                // başlığında DEĞİL, yalnız ilgili taksit kaleminde; böylece aynı günün diğer
+                // (taksitsiz) kalemleri sanki ertesi gün yansıyacakmış gibi görünmez.
+                const settleDueStr = (!isPending && isCurrentMonth && debt.installmentId
+                  && isDebtPending(ccSettleDate(debt), isCurrentMonth, todayStr))
+                  ? ccSettleDate(debt)
+                  : undefined;
+                return (
                 <div
                   key={debt.id}
                   data-search-key={searchKeyFor('ccdebt', debt.id)}
@@ -1025,6 +1022,11 @@ export default function Debt() {
                      </div>
                      <div>
                        <div className="font-medium">{debt.description}</div>
+                       {settleDueStr && (
+                         <span className="inline-block mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap">
+                           Ödeme günü: {format(new Date(settleDueStr), 'd MMMM', { locale: tr })}
+                         </span>
+                       )}
                      </div>
                   </div>
 
@@ -1051,7 +1053,8 @@ export default function Debt() {
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           );
         })}
