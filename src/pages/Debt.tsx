@@ -32,11 +32,11 @@ const monthDiffStr = (a: string, b: string): number => {
 };
 
 /**
- * Taksit "ödeme günü" rozeti. İKİ varyant (breakpoint'e göre):
- *  - MASAÜSTÜ (sm+): açık açık TAM METİN "Ödeme günü: <tarih>" (statik, tıklama yok).
- *  - MOBİL (<sm): KOMPAKT tek takvim ikonu + tarih; uzun metin yanda kalem
- *    açıklamasını kısaltmasın diye. Tıklayınca "Ödeme günü: <tarih>" baloncuğu açılır
- *    (dışarı tıklayınca kapanır). e.stopPropagation: seçim moduyla çakışmasın.
+ * Taksit "ödeme günü" MOBİL rozeti (`sm:hidden`): fiyatın hemen solunda, YALNIZ
+ * takvim ikonu (tarih yazısı YOK — yanda kalem açıklamasını kısaltmasın). Tıklayınca
+ * "Ödeme günü: <tarih>" baloncuğu açılır; baloncuk TEMA-UYUMLU (bg-popover/border),
+ * dışarı tıklayınca kapanır. e.stopPropagation: çoklu-seçim moduyla çakışmasın.
+ * (Masaüstünde tam metin ayrı; açıklamanın yanında statik gösterilir.)
  */
 function SettleDueBadge({ dateStr }: { dateStr: string }) {
   const [open, setOpen] = useState(false);
@@ -47,36 +47,26 @@ function SettleDueBadge({ dateStr }: { dateStr: string }) {
     const t = setTimeout(() => document.addEventListener('click', close), 0);
     return () => { clearTimeout(t); document.removeEventListener('click', close); };
   }, [open]);
-  const badgeCls = "items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap";
   return (
-    <>
-      {/* Masaüstü: tam metin, statik */}
-      <span className={cn("shrink-0 hidden sm:inline-flex", badgeCls)}>
-        <CalendarClock size={12} className="shrink-0" />
-        Ödeme günü: {label}
-      </span>
-      {/* Mobil: kompakt ikon+tarih, tıklayınca açıklama baloncuğu */}
-      <span className="relative shrink-0 sm:hidden">
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
-          aria-label={`Ödeme günü: ${label}`}
-          className={cn("inline-flex", badgeCls)}
+    <span className="relative shrink-0 sm:hidden">
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+        aria-label={`Ödeme günü: ${label}`}
+        className="inline-flex items-center justify-center p-1.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400"
+      >
+        <CalendarClock size={14} className="shrink-0" />
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute right-0 top-full mt-1 z-30 whitespace-nowrap rounded-md border border-border bg-popover text-popover-foreground text-[11px] font-medium px-2 py-1 shadow-lg"
         >
-          <CalendarClock size={12} className="shrink-0" />
-          {label}
-        </button>
-        {open && (
-          <span
-            role="tooltip"
-            onClick={(e) => e.stopPropagation()}
-            className="absolute left-0 top-full mt-1 z-30 whitespace-nowrap rounded-md bg-foreground text-background text-[11px] font-medium px-2 py-1 shadow-lg"
-          >
-            Ödeme günü: {label}
-          </span>
-        )}
-      </span>
-    </>
+          Ödeme günü: {label}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -1069,18 +1059,27 @@ export default function Debt() {
                      <div {...sel.pressProps(debt.id)} className={cn("shrink-0 p-2 rounded-full cursor-pointer", sel.isSelected(debt.id) ? "bg-primary text-primary-foreground" : debt.amount > 0 ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500")}>
                        {sel.isSelected(debt.id) ? <Check size={20} /> : <CreditCard size={20} />}
                      </div>
-                     {/* Rozet açıklamayla AYNI satırda (shrink-0): kart yüksekliği diğerleriyle
-                         aynı kalsın, alta satır EKLEMESİN. Uzun açıklama truncate ile tek satır. */}
+                     {/* MASAÜSTÜ: açık açık tam metin, açıklamanın yanında (statik). Mobilde
+                         bu gizli; mobil ikon-rozet sağda fiyatın solunda. truncate: tek satır. */}
                      <div className="min-w-0 flex items-center gap-2">
                        <span className="font-medium truncate">{debt.description}</span>
-                       {settleDueStr && <SettleDueBadge dateStr={settleDueStr} />}
+                       {settleDueStr && (
+                         <span className="shrink-0 hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap">
+                           <CalendarClock size={12} className="shrink-0" />
+                           Ödeme günü: {format(new Date(settleDueStr), 'd MMMM', { locale: tr })}
+                         </span>
+                       )}
                      </div>
                   </div>
 
                   <div className="text-right">
-                    <div className={cn("font-bold whitespace-nowrap", debt.amount > 0 ? "text-green-500" : "text-red-500")}>
-                      {debt.amount > 0 ? '+' : ''}
-                      <Secret>{debt.amount.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' }).replace(/\s|\u00A0/g, '')}</Secret>
+                    <div className="flex items-center justify-end gap-2">
+                      {/* MOB\u0130L ikon-rozet: fiyat\u0131n hemen solunda (sm:hidden) */}
+                      {settleDueStr && <SettleDueBadge dateStr={settleDueStr} />}
+                      <div className={cn("font-bold whitespace-nowrap", debt.amount > 0 ? "text-green-500" : "text-red-500")}>
+                        {debt.amount > 0 ? '+' : ''}
+                        <Secret>{debt.amount.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' }).replace(/\s|\u00A0/g, '')}</Secret>
+                      </div>
                     </div>
                     {!sel.active && (
                     <div className="flex justify-end gap-3 mt-1">
