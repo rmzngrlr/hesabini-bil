@@ -32,10 +32,11 @@ const monthDiffStr = (a: string, b: string): number => {
 };
 
 /**
- * Taksit "ödeme günü" rozeti: KOMPAKT (tek SVG takvim ikonu + tarih). Uzun
- * "Ödeme günü: ..." metni yanda kalem açıklamasını kısaltıyordu; artık yalnız
- * ikon+tarih. Tıklayınca ne olduğunu anlatan küçük baloncuk açılır (mobilde de).
- * stopPropagation: seçim moduyla çakışmasın. Dışarı tıklayınca kapanır.
+ * Taksit "ödeme günü" rozeti. İKİ varyant (breakpoint'e göre):
+ *  - MASAÜSTÜ (sm+): açık açık TAM METİN "Ödeme günü: <tarih>" (statik, tıklama yok).
+ *  - MOBİL (<sm): KOMPAKT tek takvim ikonu + tarih; uzun metin yanda kalem
+ *    açıklamasını kısaltmasın diye. Tıklayınca "Ödeme günü: <tarih>" baloncuğu açılır
+ *    (dışarı tıklayınca kapanır). e.stopPropagation: seçim moduyla çakışmasın.
  */
 function SettleDueBadge({ dateStr }: { dateStr: string }) {
   const [open, setOpen] = useState(false);
@@ -46,28 +47,36 @@ function SettleDueBadge({ dateStr }: { dateStr: string }) {
     const t = setTimeout(() => document.addEventListener('click', close), 0);
     return () => { clearTimeout(t); document.removeEventListener('click', close); };
   }, [open]);
+  const badgeCls = "items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap";
   return (
-    <span className="relative shrink-0">
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
-        aria-label={`Ödeme günü: ${label}`}
-        title={`Ödeme günü: ${label}`}
-        className="flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap"
-      >
+    <>
+      {/* Masaüstü: tam metin, statik */}
+      <span className={cn("shrink-0 hidden sm:inline-flex", badgeCls)}>
         <CalendarClock size={12} className="shrink-0" />
-        {label}
-      </button>
-      {open && (
-        <span
-          role="tooltip"
-          onClick={(e) => e.stopPropagation()}
-          className="absolute left-0 top-full mt-1 z-30 whitespace-nowrap rounded-md bg-foreground text-background text-[11px] font-medium px-2 py-1 shadow-lg"
+        Ödeme günü: {label}
+      </span>
+      {/* Mobil: kompakt ikon+tarih, tıklayınca açıklama baloncuğu */}
+      <span className="relative shrink-0 sm:hidden">
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+          aria-label={`Ödeme günü: ${label}`}
+          className={cn("inline-flex", badgeCls)}
         >
-          Ödeme günü: {label}
-        </span>
-      )}
-    </span>
+          <CalendarClock size={12} className="shrink-0" />
+          {label}
+        </button>
+        {open && (
+          <span
+            role="tooltip"
+            onClick={(e) => e.stopPropagation()}
+            className="absolute left-0 top-full mt-1 z-30 whitespace-nowrap rounded-md bg-foreground text-background text-[11px] font-medium px-2 py-1 shadow-lg"
+          >
+            Ödeme günü: {label}
+          </span>
+        )}
+      </span>
+    </>
   );
 }
 
