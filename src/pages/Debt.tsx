@@ -1060,9 +1060,12 @@ export default function Debt() {
                        {sel.isSelected(debt.id) ? <Check size={20} /> : <CreditCard size={20} />}
                      </div>
                      {/* MASAÜSTÜ: açık açık tam metin, açıklamanın yanında (statik). Mobilde
-                         bu gizli; mobil ikon-rozet sağda fiyatın solunda. truncate: tek satır. */}
+                         bu gizli; mobil ikon-rozet sağda fiyatın solunda.
+                         Açıklama EN FAZLA 2 satır (line-clamp-2): uzun olunca 2. satıra sarkar,
+                         kart boyu sağ sütun (tutar+butonlar ~2 satır) zaten 2-satır yüksekliğinde
+                         olduğu için DEĞİŞMEZ → tüm kartlar tek-tip. */}
                      <div className="min-w-0 flex items-center gap-2">
-                       <span className="font-medium truncate">{debt.description}</span>
+                       <span className="font-medium line-clamp-2">{debt.description}</span>
                        {settleDueStr && (
                          <span className="shrink-0 hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap">
                            <CalendarClock size={12} className="shrink-0" />
@@ -1129,12 +1132,12 @@ export default function Debt() {
                   sel.isSelected(debt.id) && "ring-2 ring-primary bg-primary/5"
                 )}
               >
-                <div className="flex items-center gap-3">
-                   <div {...sel.pressProps(debt.id)} className={cn("p-2 rounded-full cursor-pointer", sel.isSelected(debt.id) ? "bg-primary text-primary-foreground" : debt.amount > 0 ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500")}>
+                <div className="flex items-center gap-3 min-w-0">
+                   <div {...sel.pressProps(debt.id)} className={cn("shrink-0 p-2 rounded-full cursor-pointer", sel.isSelected(debt.id) ? "bg-primary text-primary-foreground" : debt.amount > 0 ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500")}>
                      {sel.isSelected(debt.id) ? <Check size={20} /> : <CreditCard size={20} />}
                    </div>
-                   <div>
-                     <div className="font-medium">{debt.description}</div>
+                   <div className="min-w-0">
+                     <div className="font-medium line-clamp-2">{debt.description}</div>
                    </div>
                 </div>
 
