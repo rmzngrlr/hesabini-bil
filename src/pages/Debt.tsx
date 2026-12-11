@@ -31,6 +31,46 @@ const monthDiffStr = (a: string, b: string): number => {
   return (yb - ya) * 12 + (mb - ma);
 };
 
+/**
+ * Taksit "ödeme günü" rozeti: KOMPAKT (tek SVG takvim ikonu + tarih). Uzun
+ * "Ödeme günü: ..." metni yanda kalem açıklamasını kısaltıyordu; artık yalnız
+ * ikon+tarih. Tıklayınca ne olduğunu anlatan küçük baloncuk açılır (mobilde de).
+ * stopPropagation: seçim moduyla çakışmasın. Dışarı tıklayınca kapanır.
+ */
+function SettleDueBadge({ dateStr }: { dateStr: string }) {
+  const [open, setOpen] = useState(false);
+  const label = format(new Date(dateStr), 'd MMMM', { locale: tr });
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const t = setTimeout(() => document.addEventListener('click', close), 0);
+    return () => { clearTimeout(t); document.removeEventListener('click', close); };
+  }, [open]);
+  return (
+    <span className="relative shrink-0">
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+        aria-label={`Ödeme günü: ${label}`}
+        title={`Ödeme günü: ${label}`}
+        className="flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap"
+      >
+        <CalendarClock size={12} className="shrink-0" />
+        {label}
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute left-0 top-full mt-1 z-30 whitespace-nowrap rounded-md bg-foreground text-background text-[11px] font-medium px-2 py-1 shadow-lg"
+        >
+          Ödeme günü: {label}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export default function Debt() {
   const { state, viewDate, setViewDate, addCCDebt, updateCCDebt, deleteCCDebt, addInstallment, deleteInstallment, setInstallmentOverride, convertBillToInstallment, addDailyExpense, askConfirmation, todayStr, ccDueNotices, dismissCCDueNotice, statementCutoffDay, creditCards } = useBudget();
 
@@ -1024,11 +1064,7 @@ export default function Debt() {
                          aynı kalsın, alta satır EKLEMESİN. Uzun açıklama truncate ile tek satır. */}
                      <div className="min-w-0 flex items-center gap-2">
                        <span className="font-medium truncate">{debt.description}</span>
-                       {settleDueStr && (
-                         <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap">
-                           Ödeme günü: {format(new Date(settleDueStr), 'd MMMM', { locale: tr })}
-                         </span>
-                       )}
+                       {settleDueStr && <SettleDueBadge dateStr={settleDueStr} />}
                      </div>
                   </div>
 
