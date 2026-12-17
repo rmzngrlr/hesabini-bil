@@ -712,13 +712,18 @@ export default function Dashboard() {
 
   // --- Harcama Takvimi verisi (Bilanço): Nakit + KK + YK + aktif para/altın; exchange HARİÇ (A).
   // Gün hücresinde her varlık ayrı; seçince özet 'TL' grubunda Nakit+KK birleşir, diğerleri ayrı.
+  // KK ÖDEMESİ (paymentLinkId'li çift bacak: +X KK & -X NAKİT) bir İÇ TRANSFER'dir; ne harcama
+  // ne gelir. Takvimde gösterilirse ödeme hem KK "gelir"i hem nakit "gider"i olarak çıkıp
+  // harcamayı çifte sayar. Bu yüzden her iki bacağı da takvim verisinden dışlıyoruz (yalnız
+  // sunum; Bilanço/İşlemler/net değer DEĞİŞMEZ). Harcamalar (KK -P, nakit/YK) olduğu gibi kalır.
   const calendarItems: CalendarItem[] = [
     ...state.dailyExpenses
+      .filter(e => !e.paymentLinkId)
       .filter(e => !isExchangeDaily(e))
       .filter(e => showMealCard || e.type !== 'YK')
       .map(e => ({ date: e.date, amount: e.amount, asset: e.type || 'NAKIT' })),
     ...state.ccDebts
-      .filter(d => !!d.date)
+      .filter(d => !!d.date && !d.paymentLinkId)
       .map(d => ({ date: d.date as string, amount: d.amount, asset: 'KK' })),
   ];
   const calendarAssetMeta: Record<string, AssetMeta> = (() => {
