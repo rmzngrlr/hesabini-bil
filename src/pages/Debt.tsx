@@ -11,7 +11,7 @@ import { PrivacyTrigger } from '../components/PrivacyTrigger';
 import { Secret } from '../components/Secret';
 import { SuggestInput } from '../components/SuggestInput';
 import { MonthNavigator } from '../components/MonthNavigator';
-import { useSelectMode } from '../hooks/useSelectMode';
+import { useSharedSelect } from '../context/SelectModeContext';
 import { SelectionBar } from '../components/SelectionBar';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
@@ -161,10 +161,15 @@ export default function Debt() {
     setOpenPlanIds(prev => (prev.size ? new Set() : prev));
   }, [planMode, effSel]);
 
-  // Basili tutarak coklu secim modu ("Bu Ayın Ekstresi" listesi icin).
-  const sel = useSelectMode();
-  // Kart, mod ya da ay degisince secim modundan cik.
-  useEffect(() => { sel.exit(); }, [effSel, planMode, viewDate, sel.exit]);
+  // ORTAK (sayfalar-arasi) coklu secim: Borç TUM kredi kartlari + İşlemler Nakit tek ₺
+  // toplamda birlesir. Kart/ay/plan degisince SIFIRLANMAZ (tum kartlardan secebilmek icin).
+  const sel = useSharedSelect();
+  // Borç'un ortak toplama 'kk' katkisi: TUM kartlarin (state.ccDebts, viewDate-turetilmis)
+  // secili borclarinin net'i. visibleDebts tek karti gosterir; katki tum kartlari kapsar.
+  const kkSel = state.ccDebts.filter(d => sel.isSelected(d.id));
+  const kkCount = kkSel.length;
+  const kkNet = kkSel.reduce((s, d) => s + d.amount, 0);
+  useEffect(() => { sel.setContribution('kk', { count: kkCount, net: kkNet }); }, [kkCount, kkNet, sel.setContribution]);
 
   const uniqueDescriptions = useMemo(() => {
     const descriptions = new Set<string>();
@@ -1180,15 +1185,16 @@ export default function Debt() {
       {/* Secim cubugu sabit (fixed) oldugundan son kalemi ortmesin diye alttan bosluk.
           Kok space-y-6 (24px) + main p-4 + scroll pb-16 (80px) + bu spacer hesaba katilinca
           h-12 (48px) son kart ile cubuk arasini ~kartlar-arasi (12px) kadar birakir. */}
-      {sel.active && <div className="h-12" aria-hidden="true" />}
+      {sel.active && sel.total.count > 0 && <div className="h-12" aria-hidden="true" />}
 
-      {sel.active && (() => {
-        // Secili ekstre kalemlerinin net toplami (gelir-gider, ₺).
-        const selItems = visibleDebts.filter(d => sel.isSelected(d.id));
-        const net = selItems.reduce((s, d) => s + d.amount, 0);
-        const text = `${net > 0 ? '+' : ''}${net.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' }).replace(/\s/g, '')}`;
-        return <SelectionBar count={selItems.length} amountText={text} onClose={sel.exit} />;
-      })()}
+      {sel.active && sel.total.count > 0 && (
+        // BIRLESIK ₺ toplam: tum kartlarin secili borclari + İşlemler'den secili Nakit.
+        <SelectionBar
+          count={sel.total.count}
+          amountText={`${sel.total.net > 0 ? '+' : ''}${sel.total.net.toLocaleString('tr-TR')} ₺`}
+          onClose={sel.exit}
+        />
+      )}
     </div>
   );
 }

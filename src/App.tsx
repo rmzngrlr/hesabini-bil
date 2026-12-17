@@ -13,6 +13,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { BudgetProvider } from './context/BudgetContext';
 import { SearchProvider } from './context/SearchContext';
 import { PrivacyProvider } from './context/PrivacyContext';
+import { SelectModeProvider } from './context/SelectModeContext';
 import { DeviceLockGate } from './components/DeviceLockGate';
 import { PWAUpdatePrompt } from './components/PWAUpdatePrompt';
 import { PrivacyScreen } from './components/PrivacyScreen';
@@ -115,7 +116,11 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        {/* Ortak coklu-secim: rotalarin USTUNDE (her rota kendi BudgetProvider'ini sarar ->
+            burada durursa Borç<->İşlemler gecisinde secim korunur). Budget'a bagimli degil. */}
+        <SelectModeProvider>
+          <AppRoutes />
+        </SelectModeProvider>
       </AuthProvider>
       <PWAUpdatePrompt />
       {/* Gizlilik örtüsü: her yerin (giriş/kilit/uygulama) üstünde; arka plana/odak dışına

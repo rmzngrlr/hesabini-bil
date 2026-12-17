@@ -15,6 +15,7 @@ import { PrivacyTrigger } from '../components/PrivacyTrigger';
 import { Secret } from '../components/Secret';
 import { SuggestInput } from '../components/SuggestInput';
 import { useSelectMode } from '../hooks/useSelectMode';
+import { useSharedSelect } from '../context/SelectModeContext';
 import { SelectionBar } from '../components/SelectionBar';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -517,10 +518,21 @@ export default function DailyExpenses() {
   }, [username]);
 
   const [activeSubTab, setActiveSubTab] = useState<'NORMAL' | 'EXCHANGE' | 'BILLS'>('NORMAL');
-  // Basili tutarak coklu secim modu (liste kalemlerinin net toplamini alttan gosterir).
-  const sel = useSelectMode();
-  // Baska sekme/para birimine ya da baska aya gecince secim modundan cik.
-  useEffect(() => { sel.exit(); }, [activeSubTab, activeTab, viewDate, sel.exit]);
+  // Coklu secim: NAKIT (NORMAL) sekmesinde ORTAK secim (Borç'un KK'lariyla tek ₺ toplamda
+  // birlesir); diger sekmeler (Yemek Karti/doviz/altin/fatura) sayfa-YEREL secimde kalir.
+  const local = useSelectMode();
+  const shared = useSharedSelect();
+  const isNakitSelect = activeSubTab === 'NORMAL' && activeTab === 'NAKIT';
+  const sel = isNakitSelect ? shared : local;
+  // YEREL secim baska sekme/birim/ay degisince sifirlanir (eski davranis). ORTAK secim
+  // KALICIDIR; burada ELLENMEZ (Borç<->İşlemler ve sekmeler arasi korunur).
+  useEffect(() => { local.exit(); }, [activeSubTab, activeTab, viewDate, local.exit]);
+  // Ortak toplama 'nakit' katkisi: TUM secili NAKIT kalemlerin net'i (aktif sekmeye bagimsiz,
+  // state.dailyExpenses uzerinden -> baska sekmeye gecince katki dusmez, Borç'ta gorunur).
+  const nakitSel = state.dailyExpenses.filter(e => (e.type ?? 'NAKIT') === 'NAKIT' && shared.isSelected(e.id));
+  const nakitCount = nakitSel.length;
+  const nakitNet = nakitSel.reduce((s, e) => s + e.amount, 0);
+  useEffect(() => { shared.setContribution('nakit', { count: nakitCount, net: nakitNet }); }, [nakitCount, nakitNet, shared.setContribution]);
   // Tarih barina cift tiklama gunluk liste yerine takvim gorunumunu acar/kapatir (bu sayfaya ozel).
   // "Yeni İşlem Ekle" formu acilir-kapanir (cihaz-bazli tercih; VARSAYILAN KAPALI; duzenlerken zorla acik).
   const [addFormOpen, setAddFormOpen] = useState<boolean>(() => {
@@ -2637,22 +2649,32 @@ export default function DailyExpenses() {
       {/* Secim cubugu sabit (fixed) oldugundan son kalemi ortmesin diye alttan bosluk.
           Kok space-y-6 (24px) + main p-4 + scroll pb-16 (80px) + bu spacer hesaba katilinca
           h-12 (48px) son kart ile cubuk arasini ~kartlar-arasi (12px) kadar birakir. */}
-      {sel.active && <div className="h-12" aria-hidden="true" />}
-
-      {sel.active && (() => {
-        // Secili kalemlerin net toplami (liste birimine gore). Faturalar hep
-        // gider oldugundan duz toplam; digerlerinde isaretli (gelir-gider) toplam.
-        // (Her dal ayri dizi tipiyle calisir: birlesik tipte filter/reduce TS hatasi verir.)
-        if (activeSubTab === 'BILLS') {
-          const items = currentMonthBills.filter(b => sel.isSelected(b.id));
-          const net = items.reduce((s, b) => s + b.amount, 0);
-          return <SelectionBar count={items.length} amountText={`${net.toLocaleString('tr-TR')} ₺`} onClose={sel.exit} />;
-        }
-        const items = filteredExpenses.filter(e => sel.isSelected(e.id));
-        const net = items.reduce((s, e) => s + e.amount, 0);
-        const text = `${net > 0 ? '+' : ''}${net.toLocaleString('tr-TR')}${isGoldType(activeTab) ? ' ' : ''}${getAssetUnitLabel(activeTab)}`;
-        return <SelectionBar count={items.length} amountText={text} onClose={sel.exit} />;
-      })()}
+      {/* Alt cubuk: NAKIT NORMAL'de ORTAK ₺ toplam (secili Nakit + Borç'tan secili tum KK);
+          diger sekmelerde YEREL birim toplami (eski davranis). */}
+      {isNakitSelect
+        ? (shared.active && shared.total.count > 0 && (
+            <>
+              <div className="h-12" aria-hidden="true" />
+              <SelectionBar
+                count={shared.total.count}
+                amountText={`${shared.total.net > 0 ? '+' : ''}${shared.total.net.toLocaleString('tr-TR')} ₺`}
+                onClose={shared.exit}
+              />
+            </>
+          ))
+        : (local.active && (() => {
+            // Secili kalemlerin net toplami (liste birimine gore). Faturalar hep gider oldugundan
+            // duz toplam; digerlerinde isaretli (gelir-gider) toplam. (Her dal ayri dizi tipiyle.)
+            if (activeSubTab === 'BILLS') {
+              const items = currentMonthBills.filter(b => local.isSelected(b.id));
+              const net = items.reduce((s, b) => s + b.amount, 0);
+              return <><div className="h-12" aria-hidden="true" /><SelectionBar count={items.length} amountText={`${net.toLocaleString('tr-TR')} ₺`} onClose={local.exit} /></>;
+            }
+            const items = filteredExpenses.filter(e => local.isSelected(e.id));
+            const net = items.reduce((s, e) => s + e.amount, 0);
+            const text = `${net > 0 ? '+' : ''}${net.toLocaleString('tr-TR')}${isGoldType(activeTab) ? ' ' : ''}${getAssetUnitLabel(activeTab)}`;
+            return <><div className="h-12" aria-hidden="true" /><SelectionBar count={items.length} amountText={text} onClose={local.exit} /></>;
+          })())}
     </div>
   );
 }
