@@ -61,6 +61,19 @@ export const getDb = async () => {
             `);
         }
 
+        // Eski kurulumlarda is_admin kolonu DEFAULT FALSE ile olusturulmustu (f75f6e9). Sonradan
+        // Kasa HERKESE acildi (hasVault = is_admin; gercek admin env ADMIN_USERNAMES'ten gelir),
+        // migration DEFAULT TRUE'ya cevrildi AMA "ADD COLUMN ... DEFAULT TRUE" yalnizca kolon YOKKEN
+        // calisir; kolon zaten var oldugundan eski FALSE default kaldi. Sonuc: yeni kullanicida
+        // is_admin=0 -> login/profile'da hasVault=false -> Kasa (altin dahil) yuklenmezdi.
+        // Kolon default'unu ve FALSE/NULL kalmis mevcut satirlari TRUE'ya cek (idempotent, zararsiz).
+        try {
+            await connection.query(`ALTER TABLE users ALTER COLUMN is_admin SET DEFAULT TRUE`);
+            await connection.query(`UPDATE users SET is_admin = TRUE WHERE is_admin IS NULL OR is_admin = FALSE`);
+        } catch (e) {
+            console.error('is_admin (hasVault) default/backfill migration basarisiz:', e);
+        }
+
         if (!uColumnNames.includes('vault_order')) {
             await connection.query(`
                 ALTER TABLE users

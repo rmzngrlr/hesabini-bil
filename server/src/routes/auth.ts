@@ -45,9 +45,11 @@ router.post('/register', async (req, res) => {
             answerHash = await bcrypt.hash(securityAnswer.toLowerCase().trim(), salt);
         }
 
-        // Insert user
+        // Insert user. is_admin ACIKCA TRUE: Kasa (hasVault) herkeste acik; kolon default'una
+        // guvenmeyiz (eski DB'lerde DEFAULT FALSE kalmis olabilir -> yeni kullanici Kasa'yi
+        // kaybederdi). Gercek admin burada DEGIL; env ADMIN_USERNAMES'ten turetilir.
         const result = await db.run(
-            'INSERT INTO users (username, password_hash, security_question, security_answer_hash) VALUES (?, ?, ?, ?)',
+            'INSERT INTO users (username, password_hash, security_question, security_answer_hash, is_admin) VALUES (?, ?, ?, ?, TRUE)',
             [username, passwordHash, question, answerHash]
         );
 
