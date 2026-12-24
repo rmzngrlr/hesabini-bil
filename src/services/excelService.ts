@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx-js-style';
 import { getTodayStr, toLocalMonthStr } from '../lib/utils';
-import type { BudgetState, MonthlyHistory, FixedExpense, DailyExpense, CCDebt, Installment } from '../types';
+import type { BudgetState, MonthlyHistory, FixedExpense, DailyExpense, CCDebt, Installment, CustomIncome } from '../types';
 
 /*
  * Excel YEDEK + RAPOR (tek dosya).
@@ -24,11 +24,14 @@ const H = {
   ANAHTAR: 'Anahtar', DEGER: 'Değer',
 };
 // Gizli (makine) sütun başlıkları
-const HID = { ID: '_ID', INST: '_InstallmentId', CUR: '_Cur', TOT: '_Tot' };
+const HID = {
+  ID: '_ID', INST: '_InstallmentId', CUR: '_Cur', TOT: '_Tot',
+  VGT: '_VaultGold', VAMT: '_VaultAmt', VOWN: '_VaultOwner', VNOTE: '_VaultNote',
+};
 
 const SHEET = {
   OZET: 'Özet', FIXED: 'Sabit Giderler', DAILY: 'Günlük Harcamalar', CC: 'KK Borçları',
-  INST: 'Taksitler', META: '_meta',
+  INST: 'Taksitler', EK: 'Ek Gelirler', META: '_meta', STATE: '_state',
 };
 
 // ---- Stil sabitleri (xlsx-js-style) ----
@@ -55,6 +58,14 @@ interface ColDef {
 type Row = Record<string, any>;
 
 const sum = (nums: number[]) => nums.reduce((a, b) => a + (Number(b) || 0), 0);
+
+// Uzun metni (ör. JSON) Excel hücre sınırına (32.767) takılmadan parçalar. UTF-16 kod birimiyle
+// dilimlenir; sırayla birleştirilince birebir geri gelir (yüzey çiftleri bölünse de).
+function chunkString(s: string, size: number): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < s.length; i += size) out.push(s.slice(i, i + size));
+  return out.length ? out : [''];
+}
 
 // Sütun tanımı + satır nesnelerinden STİLLİ tek tablo sayfası üretir.
 // Satır 0 = başlık, satır 1.. = veri (sheet_to_json varsayılanıyla uyumlu).
@@ -105,9 +116,9 @@ function buildTableSheet(cols: ColDef[], rows: Row[]) {
   return ws;
 }
 
-function appendHidden(wb: XLSX.WorkBook, hiddenName: string) {
+function appendHidden(wb: XLSX.WorkBook, hiddenNames: string[]) {
   wb.Workbook = wb.Workbook || {};
-  wb.Workbook.Sheets = wb.SheetNames.map(n => ({ Hidden: (n === hiddenName ? 1 : 0) as 0 | 1 }));
+  wb.Workbook.Sheets = wb.SheetNames.map(n => ({ Hidden: (hiddenNames.includes(n) ? 1 : 0) as 0 | 1 }));
 }
 
 export const exportToExcel = (state: BudgetState) => {
@@ -123,18 +134,20 @@ export const exportToExcel = (state: BudgetState) => {
 
   interface MB {
     month: string; income: number; rollover: number; ykIncome: number; ykRollover: number;
-    fixed: FixedExpense[]; daily: DailyExpense[]; cc: CCDebt[]; isCurrent: boolean;
+    fixed: FixedExpense[]; daily: DailyExpense[]; cc: CCDebt[]; custom: CustomIncome[]; isCurrent: boolean;
   }
   const buckets: MB[] = [];
   buckets.push({
     month: state.currentMonth, income: state.income, rollover: state.rollover,
     ykIncome: state.ykIncome || 0, ykRollover: state.ykRollover || 0,
-    fixed: state.fixedExpenses || [], daily: state.dailyExpenses || [], cc: state.ccDebts || [], isCurrent: true,
+    fixed: state.fixedExpenses || [], daily: state.dailyExpenses || [], cc: state.ccDebts || [],
+    custom: state.customIncomes || [], isCurrent: true,
   });
   validHistory.forEach(h => buckets.push({
     month: h.month, income: h.income, rollover: h.rollover,
     ykIncome: h.ykIncome || 0, ykRollover: h.ykRollover || 0,
-    fixed: h.fixedExpenses || [], daily: h.dailyExpenses || [], cc: h.ccDebts || [], isCurrent: false,
+    fixed: h.fixedExpenses || [], daily: h.dailyExpenses || [], cc: h.ccDebts || [],
+    custom: h.customIncomes || [], isCurrent: false,
   }));
   buckets.sort((a, b) => b.month.localeCompare(a.month));
 
@@ -225,6 +238,36 @@ export const exportToExcel = (state: BudgetState) => {
     { header: HID.ID, width: 2, hidden: true },
   ];
 
+  // --- Ek Gelirler (customIncomes: cari + geçmiş; gelecek-ay ek gelirleri _state JSON'unda) ---
+  const ekRows: Row[] = [];
+  buckets.forEach(b => (b.custom || []).forEach(ci => ekRows.push({
+    [H.AY]: b.month, [H.BASLIK]: ci.title, [H.TUTAR]: ci.amount, [H.TUR]: ci.type || 'NAKIT',
+    [HID.VGT]: ci.vault_gold_type || '', [HID.VAMT]: ci.vault_amount ?? '',
+    [HID.VOWN]: ci.vault_owner || '', [HID.VNOTE]: ci.vault_note || '', [HID.ID]: ci.id,
+  })));
+  const EK_COLS: ColDef[] = [
+    { header: H.AY, width: 10, align: 'center' },
+    { header: H.BASLIK, width: 34 },
+    { header: H.TUTAR, width: 16, money: true },
+    { header: H.TUR, width: 10, align: 'center' },
+    { header: HID.VGT, width: 2, hidden: true },
+    { header: HID.VAMT, width: 2, hidden: true },
+    { header: HID.VOWN, width: 2, hidden: true },
+    { header: HID.VNOTE, width: 2, hidden: true },
+    { header: HID.ID, width: 2, hidden: true },
+  ];
+
+  // --- _state (gizli): TÜM state JSON olarak -> KAYIPSIZ geri yükleme (customIncomes, futureData,
+  //     creditCards, ayarlar, assetBudgets, kart/ödeme bağları... hepsi). history anti-bozulma
+  //     için validHistory ile sınırlı (export davranışıyla aynı). 32K hücre sınırına karşı parçalı. ---
+  const safeState: BudgetState = { ...state, history: validHistory };
+  const stateChunks = chunkString(JSON.stringify(safeState), 30000);
+  const stateRows: Row[] = stateChunks.map((c, i) => ({ i, chunk: c }));
+  const STATE_COLS: ColDef[] = [
+    { header: 'i', width: 6 },
+    { header: 'chunk', width: 80 },
+  ];
+
   // --- _meta (gizli) ---
   const metaRows: Row[] = [
     { [H.ANAHTAR]: 'format', [H.DEGER]: 'HB-xlsx-2' },
@@ -242,8 +285,10 @@ export const exportToExcel = (state: BudgetState) => {
   XLSX.utils.book_append_sheet(wb, buildTableSheet(DAILY_COLS, dailyRows), SHEET.DAILY);
   XLSX.utils.book_append_sheet(wb, buildTableSheet(CC_COLS, ccRows), SHEET.CC);
   XLSX.utils.book_append_sheet(wb, buildTableSheet(INST_COLS, instRows), SHEET.INST);
+  XLSX.utils.book_append_sheet(wb, buildTableSheet(EK_COLS, ekRows), SHEET.EK);
+  XLSX.utils.book_append_sheet(wb, buildTableSheet(STATE_COLS, stateRows), SHEET.STATE);
   XLSX.utils.book_append_sheet(wb, buildTableSheet(META_COLS, metaRows), SHEET.META);
-  appendHidden(wb, SHEET.META);
+  appendHidden(wb, [SHEET.STATE, SHEET.META]);
 
   XLSX.writeFile(wb, `Butce_Yedek_${getTodayStr()}.xlsx`);
 };
@@ -256,6 +301,10 @@ export const importFromExcel = (file: File): Promise<BudgetState> => {
     reader.onload = (e) => {
       try {
         const wb = XLSX.read(e.target?.result, { type: 'binary' });
+        // 1) KAYIPSIZ: gizli _state JSON'u varsa birebir geri yükle.
+        const fromJson = parseStateJson(wb);
+        if (fromJson) { resolve(fromJson); return; }
+        // 2) Görünür yeni düzen, 3) eski yedek formatı (geriye dönük uyum).
         const names = wb.SheetNames;
         const isNew = names.includes(SHEET.FIXED) || names.includes(SHEET.META) || names.includes(SHEET.OZET);
         resolve(isNew ? parseNewFormat(wb) : parseOldFormat(wb));
@@ -268,6 +317,26 @@ export const importFromExcel = (file: File): Promise<BudgetState> => {
   });
 };
 
+// Gizli _state sayfasındaki parçalı JSON'u birleştirip BudgetState'e çözer. Yoksa/bozuksa null
+// döner (çağıran görünür düzene düşer). Döndürülen state loadState -> migrateState'ten geçer.
+function parseStateJson(wb: XLSX.WorkBook): BudgetState | null {
+  try {
+    const sheet = wb.Sheets[SHEET.STATE];
+    if (!sheet) return null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows = XLSX.utils.sheet_to_json(sheet) as any[];
+    if (!rows.length) return null;
+    rows.sort((a, b) => (Number(a.i) || 0) - (Number(b.i) || 0));
+    const json = rows.map(r => String(r.chunk ?? '')).join('');
+    if (!json) return null;
+    const parsed = JSON.parse(json);
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.currentMonth !== 'string') return null;
+    return parsed as BudgetState;
+  } catch {
+    return null;
+  }
+}
+
 function parseNewFormat(wb: XLSX.WorkBook): BudgetState {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rowsOf = (name: string): any[] => (wb.Sheets[name] ? (XLSX.utils.sheet_to_json(wb.Sheets[name]) as any[]) : []);
@@ -276,6 +345,7 @@ function parseNewFormat(wb: XLSX.WorkBook): BudgetState {
   const daily = rowsOf(SHEET.DAILY);
   const cc = rowsOf(SHEET.CC);
   const inst = rowsOf(SHEET.INST);
+  const ek = rowsOf(SHEET.EK);
   const meta = rowsOf(SHEET.META);
 
   // Geçerli ay: önce _meta, yoksa Özet'te Durum='Mevcut'
@@ -356,6 +426,24 @@ function parseNewFormat(wb: XLSX.WorkBook): BudgetState {
       installmentCount: Number(r[H.TAKSIT_SAYISI]) || 1, remainingInstallments: Number(r[H.KALAN]) || 0,
       monthlyAmount: Number(r[H.AYLIK]) || 0, startDate: r[H.BASLANGIC],
     });
+  });
+
+  ek.forEach(r => {
+    const m = String(r[H.AY] ?? '').trim();
+    const item: CustomIncome = {
+      id: r[HID.ID] || generateId(),
+      title: r[H.BASLIK], amount: Number(r[H.TUTAR]) || 0, type: r[H.TUR] || 'NAKIT',
+    };
+    const vgt = r[HID.VGT]; if (vgt) item.vault_gold_type = String(vgt);
+    const vamt = r[HID.VAMT]; if (vamt !== '' && vamt != null) item.vault_amount = Number(vamt);
+    const vown = r[HID.VOWN]; if (vown) item.vault_owner = String(vown);
+    const vnote = r[HID.VNOTE]; if (vnote) item.vault_note = String(vnote);
+    if (m === currentMonth) {
+      newState.customIncomes.push(item);
+    } else {
+      const h = ensureHist(m);
+      (h.customIncomes = h.customIncomes || []).push(item);
+    }
   });
 
   newState.history = Object.keys(histMap)
