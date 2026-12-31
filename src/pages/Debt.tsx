@@ -332,15 +332,19 @@ export default function Debt() {
     // Taksitte ilk dilimin tarihi = baslangic tarihi, dolayisiyla ayni hesap gecerli. Kesim varsa
     // kesim-ayi, yoksa tarihin takvim ayi kullanilir.
     const effCutoff = cardCutoffOf(creditCards, targetCardId, statementCutoffDay);
-    if (!editingId) {
+    // Yeni kayitta hep; DUZENLEMEDE yalniz duz (taksitsiz) borclarda: tarih kesim gununun karsi
+    // tarafina gecip kalem baska bir ekstreye TASINDIYSA kullaniciyi o aya goturup bilgi ver.
+    // (Taksit duzenlemesi sil+ekle ile materyalize oldugundan kendi yolunu izler.)
+    if (!editingId || !isInstallment) {
       let s = statementMonth(date, effCutoff);
       // Taksitte GEÇMİŞ-başlangıçta ilk görünür dilim CARİ ayda materyalize edilir; geçmiş (boş) aya gitme.
       if (isInstallment && s && s < getLocalMonth()) s = getLocalMonth();
       if (s && s !== viewDate) {
         setViewDate(s);
+        const moved = !!editingId;
         setAddedNote(effCutoff
-          ? `Bu ${isInstallment ? 'taksit' : 'harcama'} ${formatStatementMonth(s)} ekstresine eklendi (kesim günü ${effCutoff}).`
-          : `Bu ${isInstallment ? 'taksit' : 'harcama'} ${formatStatementMonth(s)} ayına eklendi.`);
+          ? `Bu ${isInstallment ? 'taksit' : 'harcama'} ${formatStatementMonth(s)} ekstresine ${moved ? 'taşındı' : 'eklendi'} (kesim günü ${effCutoff}).`
+          : `Bu ${isInstallment ? 'taksit' : 'harcama'} ${formatStatementMonth(s)} ayına ${moved ? 'taşındı' : 'eklendi'}.`);
       }
     }
 

@@ -2731,10 +2731,53 @@ export const BudgetProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             debtPatch.paymentLinkId = undefined;                 // Odeme -> Harcama: bagi kaldir
         }
 
-        // Borcu ilgili kovada guncelle
+        // Borcu ilgili kovada guncelle.
+        // ONEMLI: Tarih (veya kart) duzenlemesi borcu kesim gununun KARSI tarafina gecirirse
+        // (or. 30 Ara -> 31 Ara, kesim 30), borc bulundugu ekstre ayindan DOGRU ekstre ayina
+        // TASINMALI; yoksa addCCDebt dogru yonlendirirken updateCCDebt kalemi eski ayda birakir
+        // (ilk kayit dogru, sonradan duzenleme yanlis aya dusuyordu). Turetilmis satirlar
+        // (bill-cc-/proj-) ve taksit dilimleri plan/sync tarafindan yonetilir -> TASINMAZ.
+        const mergedDebt: CCDebt = { ...oldDebt, ...debtPatch };
+        const relocCutoff = cardCutoffOf(prev.creditCards, mergedDebt.cardId, prev.statementCutoffDay);
+        const relocTarget = (!isDerived && !oldDebt.installmentId && mergedDebt.date)
+            ? (statementMonth(mergedDebt.date, relocCutoff) || viewDate)
+            : viewDate;
+        const histHas = (m: string) => prev.history.some(h => h.month === m);
+        const canRelocate = relocTarget !== viewDate
+            && (relocTarget >= prev.currentMonth || histHas(relocTarget));
+
+        // Belirli bir ekstre ayindan (kova) borcu CIKAR / o kovaya EKLE.
+        const dropDebt = (st: BudgetState, month: string): BudgetState => {
+            if (month === prev.currentMonth) return { ...st, ccDebts: st.ccDebts.filter(d => d.id !== id) };
+            if (month > prev.currentMonth) {
+                const f = st.futureData[month] || {};
+                return { ...st, futureData: { ...st.futureData, [month]: { ...f, ccDebts: (f.ccDebts || []).filter(d => d.id !== id) } } };
+            }
+            const hi = st.history.findIndex(h => h.month === month);
+            if (hi === -1) return st;
+            const nh = [...st.history];
+            nh[hi] = { ...nh[hi], ccDebts: nh[hi].ccDebts.filter(d => d.id !== id) };
+            return { ...st, history: nh };
+        };
+        const putDebt = (st: BudgetState, month: string, d: CCDebt): BudgetState => {
+            if (month === prev.currentMonth) return { ...st, ccDebts: [...st.ccDebts, d] };
+            if (month > prev.currentMonth) {
+                const f = st.futureData[month] || {};
+                return { ...st, futureData: { ...st.futureData, [month]: { ...f, ccDebts: [...(f.ccDebts || []), d] } } };
+            }
+            const hi = st.history.findIndex(h => h.month === month);
+            if (hi === -1) return st;
+            const nh = [...st.history];
+            nh[hi] = { ...nh[hi], ccDebts: [...nh[hi].ccDebts, d] };
+            return { ...st, history: nh };
+        };
+
         let next: BudgetState = prev;
         let historyTouched = false;
-        if (viewDate === prev.currentMonth) {
+        if (canRelocate) {
+            next = putDebt(dropDebt(prev, viewDate), relocTarget, mergedDebt);
+            if (viewDate < prev.currentMonth || relocTarget < prev.currentMonth) historyTouched = true;
+        } else if (viewDate === prev.currentMonth) {
             next = { ...prev, ccDebts: prev.ccDebts.map(d => (d.id === id ? { ...d, ...debtPatch } : d)) };
         } else if (viewDate > prev.currentMonth) {
             const future = prev.futureData[viewDate] || {};
